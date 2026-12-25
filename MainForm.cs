@@ -202,8 +202,11 @@ public partial class MainForm : Form
             return;
         }
 
+        var confirmText = restoreConfigCheckBox.Checked
+            ? "已勾选「全面还原 IIS 配置」：将用备份配置覆盖本机现有全部 IIS 站点，然后恢复证书与站点文件并重启 IIS。确认继续吗？"
+            : "将按备份清单追加站点（本机已有站点保持不变），并恢复证书与站点文件、重启 IIS。确认继续吗？";
         var confirm = MessageBox.Show(
-            "恢复操作会修改本机 IIS 配置、证书与站点文件并重启 IIS，确认继续吗？",
+            confirmText,
             "恢复确认", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
         if (confirm != DialogResult.Yes) return;
 
@@ -395,7 +398,7 @@ public partial class MainForm : Form
             backupConfigCheckBox.Checked = settings.BackupConfig;
             backupCertsCheckBox.Checked = settings.BackupCertificates;
             backupFilesCheckBox.Checked = settings.BackupSiteFiles;
-            restoreConfigCheckBox.Checked = settings.RestoreConfig;
+            restoreConfigCheckBox.Checked = settings.SettingsVersion >= 2 && settings.RestoreConfig;
             restoreCertsCheckBox.Checked = settings.ImportCertificates;
             restoreFilesCheckBox.Checked = settings.RestoreSiteFiles;
             restoreRebindCheckBox.Checked = settings.RebindCertificates;
@@ -417,6 +420,7 @@ public partial class MainForm : Form
         {
             var settings = new UiSettings
             {
+                SettingsVersion = 2,
                 BackupDirectory = backupDirTextBox.Text.Trim(),
                 RestoreDirectory = restoreDirTextBox.Text.Trim(),
                 BackupConfig = backupConfigCheckBox.Checked,

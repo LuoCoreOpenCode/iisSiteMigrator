@@ -597,13 +597,13 @@ partial class MainForm
         // restoreConfigCheckBox
         // 
         restoreConfigCheckBox.AutoSize = true;
-        restoreConfigCheckBox.Checked = true;
-        restoreConfigCheckBox.CheckState = CheckState.Checked;
+        restoreConfigCheckBox.Checked = false;
+        restoreConfigCheckBox.CheckState = CheckState.Unchecked;
         restoreConfigCheckBox.Location = new Point(11, 9);
         restoreConfigCheckBox.Name = "restoreConfigCheckBox";
-        restoreConfigCheckBox.Size = new Size(98, 21);
+        restoreConfigCheckBox.Size = new Size(230, 21);
         restoreConfigCheckBox.TabIndex = 0;
-        restoreConfigCheckBox.Text = "还原 IIS 配置";
+        restoreConfigCheckBox.Text = "全面还原 IIS 配置（覆盖现有站点）";
         restoreConfigCheckBox.UseVisualStyleBackColor = true;
         // 
         // restoreCertsCheckBox

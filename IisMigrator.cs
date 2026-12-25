@@ -236,7 +236,7 @@ internal sealed class IisMigrator
         Report($"准备还原备份：{manifest.BackupName}（源机器：{manifest.SourceMachine}，站点数：{manifest.Sites.Count}）",
             MigrationLogLevel.Info, 5);
 
-        // 1. 还原 appcmd 配置备份
+        // 1a. 手动勾选「全面还原 IIS 配置」时，整份覆盖 applicationHost.config（会替换现有站点）
         if (options.RestoreConfig)
         {
             var configSrc = Path.Combine(inDir, "configBackup");
@@ -245,9 +245,13 @@ internal sealed class IisMigrator
 
             var backupDst = Path.Combine(InetsrvPath, "backup", manifest.BackupName);
             await CopyDirectoryAsync(configSrc, backupDst, ct);
-            Report($"正在执行 appcmd restore backup \"{manifest.BackupName}\"", MigrationLogLevel.Info, 15);
+            Report($"正在执行 appcmd restore backup \"{manifest.BackupName}\"（将覆盖本机现有 IIS 配置）", MigrationLogLevel.Info, 15);
             await RunAppCmdAsync($"restore backup \"{manifest.BackupName}\"", ct);
-            Report("IIS 配置还原完成。", MigrationLogLevel.Success, 30);
+            Report("IIS 配置全面还原完成。", MigrationLogLevel.Success, 30);
+        }
+        else
+        {
+            Report("当前为追加模式：保留本机现有站点，仅按清单补登缺失站点。", MigrationLogLevel.Info, 10);
         }
 
         // 2. 导入含私钥的 PFX 证书到 本地计算机\个人
@@ -297,10 +301,15 @@ internal sealed class IisMigrator
             }
         }
 
-        // 3. 应用路径映射（若新机盘符/目录不同，需在还原文件前改好 IIS 中的物理路径）
-        if (options.PathMappings.Count > 0 && (options.RestoreConfig || options.RebindCertificates))
+        // 3. 全面还原模式应用路径映射；追加模式则按清单补登缺失站点
+        if (options.RestoreConfig)
         {
-            ApplyPhysicalPathMappings(manifest, options.PathMappings);
+            if (options.PathMappings.Count > 0)
+                ApplyPhysicalPathMappings(manifest, options.PathMappings);
+        }
+        else
+        {
+            AppendSitesFromManifest(manifest, options.PathMappings);
         }
 
         // 4. 还原站点物理文件
@@ -393,6 +402,69 @@ internal sealed class IisMigrator
         Report("正在重启 IIS（iisreset）……", MigrationLogLevel.Info, 95);
         await RunToolAsync(IisResetPath, "/noforce", ct);
         Report("恢复全部完成，请逐一访问站点验证。", MigrationLogLevel.Success, 100);
+    }
+
+    /// <summary>
+    /// 追加模式：只补登清单中本机尚不存在的站点，已有站点原样保留。
+    /// </summary>
+    private void AppendSitesFromManifest(Manifest manifest, IReadOnlyList<PathMapping> mappings)
+    {
+        using var sm = new ServerManager();
+        var added = 0;
+
+        for (var i = 0; i < manifest.Sites.Count; i++)
+        {
+            var siteM = manifest.Sites[i];
+            if (sm.Sites[siteM.Name] is not null)
+            {
+                Report($"站点已存在，保留原配置不覆盖：{siteM.Name}", MigrationLogLevel.Warning);
+                continue;
+            }
+
+            var physicalPath = ApplyPathMapping(siteM.PhysicalPath, mappings);
+            if (string.IsNullOrWhiteSpace(physicalPath))
+            {
+                Report($"站点 {siteM.Name} 的清单中没有物理路径，跳过追加。", MigrationLogLevel.Warning);
+                continue;
+            }
+
+            var poolName = string.IsNullOrWhiteSpace(siteM.AppPoolName) ? "DefaultAppPool" : siteM.AppPoolName;
+            if (sm.ApplicationPools[poolName] is null)
+            {
+                sm.ApplicationPools.Add(poolName);
+                Report($"已创建应用程序池：{poolName}（.NET 版本与管道模式请按原服务器核对）", MigrationLogLevel.Info);
+            }
+
+            var firstBinding = siteM.Bindings.FirstOrDefault();
+            var site = sm.Sites.Add(
+                siteM.Name,
+                firstBinding?.Protocol ?? "http",
+                firstBinding?.BindingInformation ?? "*:80:",
+                physicalPath);
+            site.ApplicationDefaults.ApplicationPoolName = poolName;
+            var rootApp = site.Applications["/"];
+            if (rootApp is not null)
+                rootApp.ApplicationPoolName = poolName;
+
+            // 按清单重建全部绑定（Add 默认只带第一条绑定）
+            site.Bindings.Clear();
+            foreach (var bm in siteM.Bindings)
+            {
+                var binding = site.Bindings.CreateElement();
+                binding.Protocol = bm.Protocol;
+                binding.BindingInformation = bm.BindingInformation;
+                site.Bindings.Add(binding);
+            }
+
+            added++;
+            Report($"已追加站点：{siteM.Name}（{physicalPath}）", MigrationLogLevel.Success);
+            Report($"站点追加进度：{i + 1}/{manifest.Sites.Count}", MigrationLogLevel.Info,
+                15 + (int)((i + 1) * 15.0 / Math.Max(1, manifest.Sites.Count)));
+        }
+
+        if (added > 0)
+            sm.CommitChanges();
+        Report($"追加完成：新增 {added} 个站点，本机原有站点未改动。", MigrationLogLevel.Success, 30);
     }
 
     private void ApplyPhysicalPathMappings(Manifest manifest, IReadOnlyList<PathMapping> mappings)
