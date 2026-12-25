@@ -30,6 +30,10 @@ internal sealed class IisMigrator
 
     public static string AppCmdPath => Path.Combine(InetsrvPath, "appcmd.exe");
 
+    public static string IisResetPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+        "System32", "iisreset.exe");
+
     public static void EnsureIisInstalled()
     {
         if (!File.Exists(AppCmdPath))
@@ -387,7 +391,7 @@ internal sealed class IisMigrator
         }
 
         Report("正在重启 IIS（iisreset）……", MigrationLogLevel.Info, 95);
-        await RunAppCmdAsync("reset", ct);
+        await RunToolAsync(IisResetPath, "/noforce", ct);
         Report("恢复全部完成，请逐一访问站点验证。", MigrationLogLevel.Success, 100);
     }
 
@@ -435,11 +439,14 @@ internal sealed class IisMigrator
         return path;
     }
 
-    private async Task<string> RunAppCmdAsync(string arguments, CancellationToken ct)
+    private Task<string> RunAppCmdAsync(string arguments, CancellationToken ct)
+        => RunToolAsync(AppCmdPath, arguments, ct);
+
+    private async Task<string> RunToolAsync(string fileName, string arguments, CancellationToken ct)
     {
         var psi = new ProcessStartInfo
         {
-            FileName = AppCmdPath,
+            FileName = fileName,
             Arguments = arguments,
             UseShellExecute = false,
             RedirectStandardOutput = true,
@@ -449,7 +456,7 @@ internal sealed class IisMigrator
 
         using var process = new Process { StartInfo = psi };
         if (!process.Start())
-            throw new InvalidOperationException("无法启动 appcmd.exe。");
+            throw new InvalidOperationException("无法启动 " + fileName + "。");
 
         var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
         var stderrTask = process.StandardError.ReadToEndAsync(ct);
@@ -461,11 +468,12 @@ internal sealed class IisMigrator
         {
             var detail = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
             // 跨机器还原时，应用程序池自定义账号等加密节可能因 machine key 不同而失败
-            if (arguments.StartsWith("restore", StringComparison.OrdinalIgnoreCase))
+            if (Path.GetFileName(fileName).Equals("appcmd.exe", StringComparison.OrdinalIgnoreCase) &&
+                arguments.StartsWith("restore", StringComparison.OrdinalIgnoreCase))
             {
                 detail += "\n提示：跨机器还原可能因配置加密密钥不同导致失败，可取消勾选“还原 IIS 配置”，改用 Web Deploy 或手工导入站点配置。";
             }
-            throw new InvalidOperationException($"appcmd {arguments} 执行失败：{detail.Trim()}");
+            throw new InvalidOperationException($"{Path.GetFileName(fileName)} {arguments} 执行失败：{detail.Trim()}");
         }
         return stdout;
     }
