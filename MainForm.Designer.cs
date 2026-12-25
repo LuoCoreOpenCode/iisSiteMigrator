@@ -463,7 +463,7 @@ partial class MainForm
         restoreTabPage.Location = new Point(4, 26);
         restoreTabPage.Name = "restoreTabPage";
         restoreTabPage.Padding = new Padding(8);
-        restoreTabPage.Size = new Size(956, 498);
+        restoreTabPage.Size = new Size(969, 518);
         restoreTabPage.TabIndex = 1;
         restoreTabPage.Text = "恢复（重装后）";
         restoreTabPage.UseVisualStyleBackColor = true;
@@ -486,7 +486,7 @@ partial class MainForm
         restoreLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 146F));
         restoreLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44F));
         restoreLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        restoreLayout.Size = new Size(940, 482);
+        restoreLayout.Size = new Size(953, 502);
         restoreLayout.TabIndex = 0;
         // 
         // restoreTopGroup
@@ -495,7 +495,7 @@ partial class MainForm
         restoreTopGroup.Dock = DockStyle.Fill;
         restoreTopGroup.Location = new Point(3, 3);
         restoreTopGroup.Name = "restoreTopGroup";
-        restoreTopGroup.Size = new Size(934, 102);
+        restoreTopGroup.Size = new Size(947, 102);
         restoreTopGroup.TabIndex = 0;
         restoreTopGroup.TabStop = false;
         restoreTopGroup.Text = "备份目录与证书密码";
@@ -517,7 +517,7 @@ partial class MainForm
         restoreTopLayout.RowCount = 2;
         restoreTopLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
         restoreTopLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
-        restoreTopLayout.Size = new Size(928, 80);
+        restoreTopLayout.Size = new Size(941, 80);
         restoreTopLayout.TabIndex = 0;
         // 
         // restoreDirLabel
@@ -536,13 +536,13 @@ partial class MainForm
         restoreDirTextBox.Dock = DockStyle.Fill;
         restoreDirTextBox.Location = new Point(107, 3);
         restoreDirTextBox.Name = "restoreDirTextBox";
-        restoreDirTextBox.Size = new Size(722, 23);
+        restoreDirTextBox.Size = new Size(735, 23);
         restoreDirTextBox.TabIndex = 1;
         // 
         // restoreBrowseButton
         // 
         restoreBrowseButton.Dock = DockStyle.Fill;
-        restoreBrowseButton.Location = new Point(835, 3);
+        restoreBrowseButton.Location = new Point(848, 3);
         restoreBrowseButton.Name = "restoreBrowseButton";
         restoreBrowseButton.Size = new Size(90, 34);
         restoreBrowseButton.TabIndex = 2;
@@ -567,7 +567,7 @@ partial class MainForm
         restorePasswordTextBox.Location = new Point(107, 43);
         restorePasswordTextBox.Name = "restorePasswordTextBox";
         restorePasswordTextBox.PasswordChar = '*';
-        restorePasswordTextBox.Size = new Size(722, 23);
+        restorePasswordTextBox.Size = new Size(735, 23);
         restorePasswordTextBox.TabIndex = 4;
         // 
         // restoreOptionsGroup
@@ -576,7 +576,7 @@ partial class MainForm
         restoreOptionsGroup.Dock = DockStyle.Fill;
         restoreOptionsGroup.Location = new Point(3, 111);
         restoreOptionsGroup.Name = "restoreOptionsGroup";
-        restoreOptionsGroup.Size = new Size(934, 62);
+        restoreOptionsGroup.Size = new Size(947, 62);
         restoreOptionsGroup.TabIndex = 1;
         restoreOptionsGroup.TabStop = false;
         restoreOptionsGroup.Text = "恢复内容";
@@ -591,7 +591,7 @@ partial class MainForm
         restoreOptionsFlow.Location = new Point(3, 19);
         restoreOptionsFlow.Name = "restoreOptionsFlow";
         restoreOptionsFlow.Padding = new Padding(8, 6, 8, 0);
-        restoreOptionsFlow.Size = new Size(928, 40);
+        restoreOptionsFlow.Size = new Size(941, 40);
         restoreOptionsFlow.TabIndex = 0;
         // 
         // restoreConfigCheckBox
@@ -648,7 +648,7 @@ partial class MainForm
         pathMappingGroup.Dock = DockStyle.Fill;
         pathMappingGroup.Location = new Point(3, 179);
         pathMappingGroup.Name = "pathMappingGroup";
-        pathMappingGroup.Size = new Size(934, 140);
+        pathMappingGroup.Size = new Size(947, 140);
         pathMappingGroup.TabIndex = 2;
         pathMappingGroup.TabStop = false;
         pathMappingGroup.Text = "物理路径前缀映射（仅在新旧服务器盘符或目录不同时填写）";
@@ -674,7 +674,7 @@ partial class MainForm
         pathMappingLayout.RowCount = 2;
         pathMappingLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
         pathMappingLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        pathMappingLayout.Size = new Size(928, 118);
+        pathMappingLayout.Size = new Size(941, 118);
         pathMappingLayout.TabIndex = 0;
         // 
         // oldPrefixLabel
@@ -693,14 +693,14 @@ partial class MainForm
         oldPrefixTextBox.Dock = DockStyle.Fill;
         oldPrefixTextBox.Location = new Point(95, 3);
         oldPrefixTextBox.Name = "oldPrefixTextBox";
-        oldPrefixTextBox.Size = new Size(316, 23);
+        oldPrefixTextBox.Size = new Size(322, 23);
         oldPrefixTextBox.TabIndex = 1;
         // 
         // newPrefixLabel
         // 
         newPrefixLabel.AutoSize = true;
         newPrefixLabel.Dock = DockStyle.Fill;
-        newPrefixLabel.Location = new Point(417, 0);
+        newPrefixLabel.Location = new Point(423, 0);
         newPrefixLabel.Name = "newPrefixLabel";
         newPrefixLabel.Size = new Size(86, 34);
         newPrefixLabel.TabIndex = 2;
@@ -710,17 +710,17 @@ partial class MainForm
         // newPrefixTextBox
         // 
         newPrefixTextBox.Dock = DockStyle.Fill;
-        newPrefixTextBox.Location = new Point(509, 3);
+        newPrefixTextBox.Location = new Point(515, 3);
         newPrefixTextBox.Name = "newPrefixTextBox";
-        newPrefixTextBox.Size = new Size(316, 23);
+        newPrefixTextBox.Size = new Size(322, 23);
         newPrefixTextBox.TabIndex = 3;
         // 
         // addMappingButton
         // 
         addMappingButton.Dock = DockStyle.Fill;
-        addMappingButton.Location = new Point(831, 3);
+        addMappingButton.Location = new Point(843, 3);
         addMappingButton.Name = "addMappingButton";
-        addMappingButton.Size = new Size(94, 28);
+        addMappingButton.Size = new Size(95, 28);
         addMappingButton.TabIndex = 4;
         addMappingButton.Text = "添加映射";
         addMappingButton.UseVisualStyleBackColor = true;
@@ -738,7 +738,7 @@ partial class MainForm
         mappingDataGridView.ReadOnly = true;
         mappingDataGridView.RowHeadersVisible = false;
         mappingDataGridView.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        mappingDataGridView.Size = new Size(822, 78);
+        mappingDataGridView.Size = new Size(834, 78);
         mappingDataGridView.TabIndex = 5;
         // 
         // mappingOldColumn
@@ -758,9 +758,9 @@ partial class MainForm
         // removeMappingButton
         // 
         removeMappingButton.Dock = DockStyle.Fill;
-        removeMappingButton.Location = new Point(831, 37);
+        removeMappingButton.Location = new Point(843, 37);
         removeMappingButton.Name = "removeMappingButton";
-        removeMappingButton.Size = new Size(94, 78);
+        removeMappingButton.Size = new Size(95, 78);
         removeMappingButton.TabIndex = 6;
         removeMappingButton.Text = "删除选中";
         removeMappingButton.UseVisualStyleBackColor = true;
@@ -772,13 +772,13 @@ partial class MainForm
         restoreActionPanel.Dock = DockStyle.Fill;
         restoreActionPanel.Location = new Point(3, 325);
         restoreActionPanel.Name = "restoreActionPanel";
-        restoreActionPanel.Size = new Size(934, 38);
+        restoreActionPanel.Size = new Size(947, 38);
         restoreActionPanel.TabIndex = 3;
         // 
         // restoreStartButton
         // 
         restoreStartButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        restoreStartButton.Location = new Point(810, 4);
+        restoreStartButton.Location = new Point(823, 4);
         restoreStartButton.Name = "restoreStartButton";
         restoreStartButton.Size = new Size(124, 30);
         restoreStartButton.TabIndex = 0;
@@ -791,7 +791,7 @@ partial class MainForm
         restoreNotesLabel.Dock = DockStyle.Fill;
         restoreNotesLabel.Location = new Point(3, 366);
         restoreNotesLabel.Name = "restoreNotesLabel";
-        restoreNotesLabel.Size = new Size(934, 116);
+        restoreNotesLabel.Size = new Size(947, 136);
         restoreNotesLabel.TabIndex = 4;
         restoreNotesLabel.Text = "恢复前须知：\r\n1. 新服务器需先安装 IIS 及原有依赖模块（URL Rewrite、ASP.NET 等）。\r\n2. 备份中的 PFX 必须含私钥，密码需与备份时一致。\r\n3. 跨机器还原时，若应用程序池使用自定义账号，加密配置节可能无法直接还原，请提前记录账号密码。\r\n4. NTFS 目录权限、数据库与自定义应用池账号不在本工具范围内，需另行处理。";
         // 
@@ -801,7 +801,7 @@ partial class MainForm
         helpTabPage.Location = new Point(4, 26);
         helpTabPage.Name = "helpTabPage";
         helpTabPage.Padding = new Padding(8);
-        helpTabPage.Size = new Size(956, 498);
+        helpTabPage.Size = new Size(969, 518);
         helpTabPage.TabIndex = 2;
         helpTabPage.Text = "使用说明";
         helpTabPage.UseVisualStyleBackColor = true;
@@ -816,7 +816,7 @@ partial class MainForm
         helpTextBox.Name = "helpTextBox";
         helpTextBox.ReadOnly = true;
         helpTextBox.ScrollBars = ScrollBars.Vertical;
-        helpTextBox.Size = new Size(940, 482);
+        helpTextBox.Size = new Size(953, 502);
         helpTextBox.TabIndex = 0;
         helpTextBox.Text = resources.GetString("helpTextBox.Text");
         // 
