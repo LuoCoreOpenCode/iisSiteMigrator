@@ -470,6 +470,12 @@ internal sealed class IisMigrator
         return stdout;
     }
 
+    // 数据库文件由 SQL Server 独占持有，且热拷贝会产生不一致备份，必须单独用 BACKUP DATABASE 备份
+    private static readonly HashSet<string> ExcludedFileExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mdf", ".ldf", ".ndf"
+    };
+
     private async Task CopyDirectoryAsync(string src, string dst, CancellationToken ct)
     {
         if (!Directory.Exists(src)) return;
@@ -485,6 +491,12 @@ internal sealed class IisMigrator
         foreach (var file in Directory.EnumerateFiles(src))
         {
             ct.ThrowIfCancellationRequested();
+            if (ExcludedFileExtensions.Contains(Path.GetExtension(file)))
+            {
+                Report($"跳过数据库文件 {Path.GetFileName(file)}：数据库需用 SQL Server BACKUP DATABASE 单独备份。",
+                    MigrationLogLevel.Warning);
+                continue;
+            }
             File.Copy(file, Path.Combine(dst, Path.GetFileName(file)), true);
         }
 
