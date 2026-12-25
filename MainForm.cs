@@ -33,6 +33,7 @@ public partial class MainForm : Form
 
         LoadSettings();
         RefreshSites();
+        RefreshCleanupList();
         Log("程序已启动。备份前请确认以管理员身份运行，并妥善保管 PFX 密码。");
     }
 
@@ -107,6 +108,75 @@ public partial class MainForm : Form
         catch (Exception ex)
         {
             Log("读取站点列表失败：" + ex.Message, MigrationLogLevel.Warning);
+        }
+    }
+
+    private void CleanupRefreshButton_Click(object? sender, EventArgs e)
+    {
+        RefreshCleanupList();
+    }
+
+    private void CleanupSelectAllButton_Click(object? sender, EventArgs e)
+    {
+        cleanupDataGridView.SelectAll();
+    }
+
+    private void CleanupDeleteButton_Click(object? sender, EventArgs e)
+    {
+        if (!EnsureReady()) return;
+
+        var selected = cleanupDataGridView.SelectedRows
+            .Cast<DataGridViewRow>()
+            .Where(r => !r.IsNewRow && r.Cells.Count >= 2)
+            .Select(r => new CleanupItem(
+                r.Cells[0].Value?.ToString() ?? "",
+                r.Cells[1].Value?.ToString() ?? "",
+                r.Cells[2].Value?.ToString() ?? "",
+                r.Cells[3].Value?.ToString() ?? ""))
+            .ToList();
+
+        if (selected.Count == 0)
+        {
+            MessageBox.Show("请先在列表中点选要删除的站点或应用程序池（可按 Ctrl+A 全选）。",
+                "未选择项目", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var preview = string.Join("\n", selected.Take(10).Select(x => $"[{x.Kind}] {x.Name}"));
+        if (selected.Count > 10) preview += $"\n…… 共 {selected.Count} 项";
+        var confirm = MessageBox.Show(
+            $"确认从 IIS 中删除以下 {selected.Count} 项吗？\n\n{preview}\n\n" +
+            "只删除 IIS 站点与应用程序池配置，不会删除硬盘上的网站文件；系统默认应用程序池会保留。",
+            "清理 IIS 确认", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        if (confirm != DialogResult.Yes) return;
+
+        try
+        {
+            new IisMigrator(_progress).DeleteCleanupItems(selected);
+            RefreshCleanupList();
+            MessageBox.Show("清理完成，详情见日志。", "完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            Log("清理 IIS 失败：" + ex.Message, MigrationLogLevel.Error);
+            MessageBox.Show("清理 IIS 失败：" + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void RefreshCleanupList()
+    {
+        cleanupDataGridView.Rows.Clear();
+        try
+        {
+            IisMigrator.EnsureIisInstalled();
+            var items = IisMigrator.GetCleanupItems();
+            foreach (var item in items)
+                cleanupDataGridView.Rows.Add(item.Kind, item.Name, item.Detail, item.BindingsText);
+            Log($"已读取 {items.Count} 项可清理的 IIS 站点/应用程序池。");
+        }
+        catch (Exception ex)
+        {
+            Log("读取清理列表失败：" + ex.Message, MigrationLogLevel.Warning);
         }
     }
 

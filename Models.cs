@@ -27,6 +27,11 @@ internal sealed class BindingManifest
 }
 
 /// <summary>
+/// 清理列表中的一项（IIS 站点或应用程序池）。
+/// </summary>
+internal sealed record CleanupItem(string Kind, string Name, string Detail, string BindingsText);
+
+/// <summary>
 /// 站点预览信息（只读展示当前 IIS 配置）。
 /// </summary>
 internal sealed record SiteInfo(

@@ -74,6 +74,87 @@ internal sealed class IisMigrator
         return result;
     }
 
+    // 系统自带应用程序池不参与清理，避免破坏 IIS 默认运行环境
+    private static readonly HashSet<string> DefaultAppPools = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "DefaultAppPool", "DefaultApplicationPool", ".NET v2.0", ".NET v2.0 Classic",
+        ".NET v4.5", ".NET v4.5 Classic"
+    };
+
+    /// <summary>
+    /// 读取当前 IIS 的站点与自定义应用程序池，供清理列表展示。
+    /// </summary>
+    public static IReadOnlyList<CleanupItem> GetCleanupItems()
+    {
+        EnsureIisInstalled();
+        using var sm = new ServerManager();
+        var items = new List<CleanupItem>();
+
+        foreach (var site in sm.Sites)
+        {
+            var vd = site.Applications["/"]?.VirtualDirectories["/"];
+            items.Add(new CleanupItem(
+                "站点",
+                site.Name,
+                vd?.PhysicalPath ?? "",
+                string.Join("; ", site.Bindings.Select(b => $"{b.Protocol}://{b.BindingInformation}"))));
+        }
+
+        foreach (var pool in sm.ApplicationPools)
+        {
+            if (DefaultAppPools.Contains(pool.Name)) continue;
+            items.Add(new CleanupItem(
+                "应用程序池",
+                pool.Name,
+                $"{pool.ManagedRuntimeVersion} / {pool.ManagedPipelineMode}",
+                ""));
+        }
+        return items;
+    }
+
+    /// <summary>
+    /// 仅删除选中的 IIS 站点与应用程序池配置，不触碰磁盘上的网站文件。
+    /// </summary>
+    public void DeleteCleanupItems(IEnumerable<CleanupItem> items)
+    {
+        EnsureIisInstalled();
+        var list = items.ToList();
+        using var sm = new ServerManager();
+
+        // 先删站点再删应用程序池，避免应用池仍被站点引用导致删除失败
+        foreach (var item in list.Where(x => x.Kind == "站点"))
+        {
+            var site = sm.Sites[item.Name];
+            if (site is null)
+            {
+                Report($"站点已不存在，跳过：{item.Name}", MigrationLogLevel.Warning);
+                continue;
+            }
+            sm.Sites.Remove(site);
+            Report($"已删除站点：{item.Name}（网站文件未删除：{item.Detail}）", MigrationLogLevel.Success);
+        }
+
+        foreach (var item in list.Where(x => x.Kind == "应用程序池"))
+        {
+            if (DefaultAppPools.Contains(item.Name))
+            {
+                Report($"保留系统默认应用程序池：{item.Name}", MigrationLogLevel.Warning);
+                continue;
+            }
+            var pool = sm.ApplicationPools[item.Name];
+            if (pool is null)
+            {
+                Report($"应用程序池已不存在，跳过：{item.Name}", MigrationLogLevel.Warning);
+                continue;
+            }
+            sm.ApplicationPools.Remove(pool);
+            Report($"已删除应用程序池：{item.Name}", MigrationLogLevel.Success);
+        }
+
+        sm.CommitChanges();
+        Report($"清理完成：共处理 {list.Count} 项，请按需执行 iisreset 使更改生效。", MigrationLogLevel.Success);
+    }
+
     /// <summary>
     /// 备份 IIS 配置、SSL 证书（含私钥）和站点物理文件，并生成 manifest.json。
     /// </summary>

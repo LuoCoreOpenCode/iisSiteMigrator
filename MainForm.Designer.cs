@@ -86,7 +86,17 @@ partial class MainForm
         removeMappingButton = new Button();
         restoreActionPanel = new Panel();
         restoreStartButton = new Button();
-        restoreNotesLabel = new Label();
+        cleanupGroup = new GroupBox();
+        cleanupLayout = new TableLayoutPanel();
+        cleanupDataGridView = new DataGridView();
+        cleanupTypeColumn = new DataGridViewTextBoxColumn();
+        cleanupNameColumn = new DataGridViewTextBoxColumn();
+        cleanupPathColumn = new DataGridViewTextBoxColumn();
+        cleanupBindingsColumn = new DataGridViewTextBoxColumn();
+        cleanupButtonPanel = new Panel();
+        cleanupSelectAllButton = new Button();
+        cleanupRefreshButton = new Button();
+        cleanupDeleteButton = new Button();
         helpTabPage = new TabPage();
         helpTextBox = new TextBox();
         progressPanel = new Panel();
@@ -117,6 +127,10 @@ partial class MainForm
         pathMappingLayout.SuspendLayout();
         ((System.ComponentModel.ISupportInitialize)mappingDataGridView).BeginInit();
         restoreActionPanel.SuspendLayout();
+        cleanupGroup.SuspendLayout();
+        cleanupLayout.SuspendLayout();
+        ((System.ComponentModel.ISupportInitialize)cleanupDataGridView).BeginInit();
+        cleanupButtonPanel.SuspendLayout();
         helpTabPage.SuspendLayout();
         progressPanel.SuspendLayout();
         progressLayout.SuspendLayout();
@@ -476,7 +490,7 @@ partial class MainForm
         restoreLayout.Controls.Add(restoreOptionsGroup, 0, 1);
         restoreLayout.Controls.Add(pathMappingGroup, 0, 2);
         restoreLayout.Controls.Add(restoreActionPanel, 0, 3);
-        restoreLayout.Controls.Add(restoreNotesLabel, 0, 4);
+        restoreLayout.Controls.Add(cleanupGroup, 0, 4);
         restoreLayout.Dock = DockStyle.Fill;
         restoreLayout.Location = new Point(8, 8);
         restoreLayout.Name = "restoreLayout";
@@ -786,14 +800,115 @@ partial class MainForm
         restoreStartButton.UseVisualStyleBackColor = true;
         restoreStartButton.Click += RestoreStartButton_Click;
         // 
-        // restoreNotesLabel
+        // cleanupGroup
         // 
-        restoreNotesLabel.Dock = DockStyle.Fill;
-        restoreNotesLabel.Location = new Point(3, 366);
-        restoreNotesLabel.Name = "restoreNotesLabel";
-        restoreNotesLabel.Size = new Size(947, 136);
-        restoreNotesLabel.TabIndex = 4;
-        restoreNotesLabel.Text = "恢复前须知：\r\n1. 新服务器需先安装 IIS 及原有依赖模块（URL Rewrite、ASP.NET 等）。\r\n2. 备份中的 PFX 必须含私钥，密码需与备份时一致。\r\n3. 跨机器还原时，若应用程序池使用自定义账号，加密配置节可能无法直接还原，请提前记录账号密码。\r\n4. NTFS 目录权限、数据库与自定义应用池账号不在本工具范围内，需另行处理。";
+        cleanupGroup.Controls.Add(cleanupLayout);
+        cleanupGroup.Dock = DockStyle.Fill;
+        cleanupGroup.Location = new Point(3, 366);
+        cleanupGroup.Name = "cleanupGroup";
+        cleanupGroup.Size = new Size(947, 136);
+        cleanupGroup.TabIndex = 4;
+        cleanupGroup.TabStop = false;
+        cleanupGroup.Text = "清理 IIS 站点与应用程序池（仅删除 IIS 配置，不删除网站文件）";
+        // 
+        // cleanupLayout
+        // 
+        cleanupLayout.ColumnCount = 1;
+        cleanupLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        cleanupLayout.Controls.Add(cleanupDataGridView, 0, 0);
+        cleanupLayout.Controls.Add(cleanupButtonPanel, 0, 1);
+        cleanupLayout.Dock = DockStyle.Fill;
+        cleanupLayout.Location = new Point(3, 19);
+        cleanupLayout.Name = "cleanupLayout";
+        cleanupLayout.RowCount = 2;
+        cleanupLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        cleanupLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
+        cleanupLayout.Size = new Size(941, 114);
+        cleanupLayout.TabIndex = 0;
+        // 
+        // cleanupDataGridView
+        // 
+        cleanupDataGridView.AllowUserToAddRows = false;
+        cleanupDataGridView.AllowUserToDeleteRows = false;
+        cleanupDataGridView.Columns.AddRange(new DataGridViewColumn[] {
+            cleanupTypeColumn,
+            cleanupNameColumn,
+            cleanupPathColumn,
+            cleanupBindingsColumn});
+        cleanupDataGridView.Dock = DockStyle.Fill;
+        cleanupDataGridView.Location = new Point(3, 3);
+        cleanupDataGridView.MultiSelect = true;
+        cleanupDataGridView.Name = "cleanupDataGridView";
+        cleanupDataGridView.ReadOnly = true;
+        cleanupDataGridView.RowHeadersVisible = false;
+        cleanupDataGridView.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        cleanupDataGridView.Size = new Size(935, 77);
+        cleanupDataGridView.TabIndex = 0;
+        // 
+        // cleanupButtonPanel
+        // 
+        cleanupButtonPanel.Controls.Add(cleanupDeleteButton);
+        cleanupButtonPanel.Controls.Add(cleanupSelectAllButton);
+        cleanupButtonPanel.Controls.Add(cleanupRefreshButton);
+        cleanupButtonPanel.Dock = DockStyle.Fill;
+        cleanupButtonPanel.Location = new Point(3, 83);
+        cleanupButtonPanel.Name = "cleanupButtonPanel";
+        cleanupButtonPanel.Size = new Size(935, 28);
+        cleanupButtonPanel.TabIndex = 1;
+        // 
+        // cleanupRefreshButton
+        // 
+        cleanupRefreshButton.Location = new Point(0, 0);
+        cleanupRefreshButton.Name = "cleanupRefreshButton";
+        cleanupRefreshButton.Size = new Size(96, 28);
+        cleanupRefreshButton.TabIndex = 0;
+        cleanupRefreshButton.Text = "刷新列表";
+        cleanupRefreshButton.UseVisualStyleBackColor = true;
+        cleanupRefreshButton.Click += CleanupRefreshButton_Click;
+        // 
+        // cleanupSelectAllButton
+        // 
+        cleanupSelectAllButton.Location = new Point(102, 0);
+        cleanupSelectAllButton.Name = "cleanupSelectAllButton";
+        cleanupSelectAllButton.Size = new Size(96, 28);
+        cleanupSelectAllButton.TabIndex = 1;
+        cleanupSelectAllButton.Text = "全选";
+        cleanupSelectAllButton.UseVisualStyleBackColor = true;
+        cleanupSelectAllButton.Click += CleanupSelectAllButton_Click;
+        // 
+        // cleanupDeleteButton
+        // 
+        cleanupDeleteButton.Location = new Point(823, 0);
+        cleanupDeleteButton.Name = "cleanupDeleteButton";
+        cleanupDeleteButton.Size = new Size(112, 28);
+        cleanupDeleteButton.TabIndex = 2;
+        cleanupDeleteButton.Text = "删除选中项";
+        cleanupDeleteButton.UseVisualStyleBackColor = true;
+        cleanupDeleteButton.Click += CleanupDeleteButton_Click;
+        // 
+        // cleanupTypeColumn
+        // 
+        cleanupTypeColumn.HeaderText = "类型";
+        cleanupTypeColumn.Name = "cleanupTypeColumn";
+        cleanupTypeColumn.Width = 100;
+        // 
+        // cleanupNameColumn
+        // 
+        cleanupNameColumn.HeaderText = "名称";
+        cleanupNameColumn.Name = "cleanupNameColumn";
+        cleanupNameColumn.Width = 190;
+        // 
+        // cleanupPathColumn
+        // 
+        cleanupPathColumn.HeaderText = "物理路径 / 说明";
+        cleanupPathColumn.Name = "cleanupPathColumn";
+        cleanupPathColumn.Width = 280;
+        // 
+        // cleanupBindingsColumn
+        // 
+        cleanupBindingsColumn.HeaderText = "绑定信息";
+        cleanupBindingsColumn.Name = "cleanupBindingsColumn";
+        cleanupBindingsColumn.Width = 300;
         // 
         // helpTabPage
         // 
@@ -954,6 +1069,11 @@ partial class MainForm
         pathMappingLayout.PerformLayout();
         ((System.ComponentModel.ISupportInitialize)mappingDataGridView).EndInit();
         restoreActionPanel.ResumeLayout(false);
+        cleanupGroup.ResumeLayout(false);
+        cleanupLayout.ResumeLayout(false);
+        cleanupLayout.PerformLayout();
+        ((System.ComponentModel.ISupportInitialize)cleanupDataGridView).EndInit();
+        cleanupButtonPanel.ResumeLayout(false);
         helpTabPage.ResumeLayout(false);
         helpTabPage.PerformLayout();
         progressPanel.ResumeLayout(false);
@@ -1016,7 +1136,17 @@ partial class MainForm
     private System.Windows.Forms.Button removeMappingButton;
     private System.Windows.Forms.Panel restoreActionPanel;
     private System.Windows.Forms.Button restoreStartButton;
-    private System.Windows.Forms.Label restoreNotesLabel;
+    private System.Windows.Forms.GroupBox cleanupGroup;
+    private System.Windows.Forms.TableLayoutPanel cleanupLayout;
+    private System.Windows.Forms.DataGridView cleanupDataGridView;
+    private System.Windows.Forms.DataGridViewTextBoxColumn cleanupTypeColumn;
+    private System.Windows.Forms.DataGridViewTextBoxColumn cleanupNameColumn;
+    private System.Windows.Forms.DataGridViewTextBoxColumn cleanupPathColumn;
+    private System.Windows.Forms.DataGridViewTextBoxColumn cleanupBindingsColumn;
+    private System.Windows.Forms.Panel cleanupButtonPanel;
+    private System.Windows.Forms.Button cleanupSelectAllButton;
+    private System.Windows.Forms.Button cleanupRefreshButton;
+    private System.Windows.Forms.Button cleanupDeleteButton;
     private System.Windows.Forms.TabPage helpTabPage;
     private System.Windows.Forms.TextBox helpTextBox;
     private System.Windows.Forms.Panel progressPanel;
