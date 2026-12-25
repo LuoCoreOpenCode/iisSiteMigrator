@@ -9,6 +9,7 @@ obj/
 
 ## 发布产物
 publish/
+Properties/PublishProfiles/
 *.pubxml.user
 
 ## 系统/编辑器临时文件

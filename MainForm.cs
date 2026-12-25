@@ -130,9 +130,32 @@ public partial class MainForm : Form
             }
         }
 
+        if (string.IsNullOrWhiteSpace(backupDirTextBox.Text))
+        {
+            MessageBox.Show("请先选择备份目录。", "输入校验", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            backupDirTextBox.Focus();
+            return;
+        }
+
+        var targetDir = Path.GetFullPath(backupDirTextBox.Text.Trim());
+        try
+        {
+            IisMigrator.ValidateBackupDirectoryForClean(targetDir);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "备份目录不安全", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        var cleanConfirm = MessageBox.Show(
+            $"开始备份前将清空以下目录中的全部旧内容：\n\n{targetDir}\n\n确认继续吗？",
+            "清空备份目录确认", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        if (cleanConfirm != DialogResult.Yes) return;
+
         var options = new BackupOptions
         {
-            BackupDirectory = backupDirTextBox.Text.Trim(),
+            BackupDirectory = targetDir,
             CertificatePassword = backupPasswordTextBox.Text,
             BackupConfig = backupConfigCheckBox.Checked,
             BackupCertificates = backupCertsCheckBox.Checked,

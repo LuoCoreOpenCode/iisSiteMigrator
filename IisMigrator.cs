@@ -85,8 +85,10 @@ internal sealed class IisMigrator
             throw new InvalidOperationException("请至少勾选一项备份内容。");
 
         var outDir = Path.GetFullPath(options.BackupDirectory);
+        ValidateBackupDirectoryForClean(outDir);
         Directory.CreateDirectory(outDir);
         Report($"备份目标目录：{outDir}", MigrationLogLevel.Info, 5);
+        await ClearBackupDirectoryAsync(outDir, ct);
 
         var backupName = "IISMig_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
         var manifest = new Manifest
@@ -491,6 +493,84 @@ internal sealed class IisMigrator
             ct.ThrowIfCancellationRequested();
             await CopyDirectoryAsync(dir, Path.Combine(dst, Path.GetFileName(dir)), ct);
         }
+    }
+
+    /// <summary>
+    /// 清空备份目录前的安全校验：拒绝系统关键目录、程序目录及与 IIS 站点目录重合或互为上下级的路径。
+    /// </summary>
+    public static void ValidateBackupDirectoryForClean(string directory)
+    {
+        var full = Path.GetFullPath(directory).TrimEnd('\\', '/');
+        var root = Path.GetPathRoot(full)?.TrimEnd('\\', '/') ?? "";
+        if (full.Equals(root, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("不能清空磁盘根目录：" + full + "，请另选一个单独的子目录作为备份目录。");
+
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        // 这些关键目录本身（以及包含它们的上级目录）禁止清空；在其下另建独立子目录是允许的
+        var protectedPaths = new[]
+        {
+            windows,
+            Path.Combine(windows, "System32"),
+            InetsrvPath,
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            userProfile,
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            Path.Combine(userProfile, "Downloads"),
+            AppContext.BaseDirectory,
+            Environment.CurrentDirectory
+        };
+        foreach (var path in protectedPaths)
+        {
+            if (string.IsNullOrEmpty(path)) continue;
+            if (IsSameOrSubPath(path, full))
+                throw new InvalidOperationException("为安全起见，禁止清空系统、个人或程序目录（或其上级目录）：" + full + "。请另选独立的备份子目录。");
+        }
+
+        var appHost = Path.Combine(InetsrvPath, "config", "applicationHost.config");
+        if (!File.Exists(appHost)) return;
+
+        using var sm = new ServerManager();
+        foreach (var site in sm.Sites)
+        {
+            var physical = site.Applications["/"]?.VirtualDirectories["/"]?.PhysicalPath;
+            if (string.IsNullOrWhiteSpace(physical)) continue;
+            var sitePath = Path.GetFullPath(physical).TrimEnd('\\', '/');
+            if (IsSameOrSubPath(full, sitePath) || IsSameOrSubPath(sitePath, full))
+            {
+                throw new InvalidOperationException(
+                    $"备份目录与 IIS 站点「{site.Name}」的物理路径（{physical}）重合或互为上下级，清空会删除站点文件，已拒绝执行。请另选独立目录。");
+            }
+        }
+    }
+
+    private async Task ClearBackupDirectoryAsync(string directory, CancellationToken ct)
+    {
+        if (!Directory.Exists(directory)) return;
+        var entries = Directory.GetFileSystemEntries(directory);
+        if (entries.Length == 0) return;
+
+        Report($"正在清空备份目录中的旧内容（共 {entries.Length} 项）……", MigrationLogLevel.Info);
+        foreach (var entry in entries)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                if (Directory.Exists(entry))
+                    Directory.Delete(entry, true);
+                else
+                    File.Delete(entry);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidOperationException(
+                    $"清空备份目录失败，无法删除「{entry}」（可能被其他程序占用或权限不足）：{ex.Message}", ex);
+            }
+        }
+        Report("备份目录已清空。", MigrationLogLevel.Success);
     }
 
     private static bool IsSameOrSubPath(string candidate, string parent)

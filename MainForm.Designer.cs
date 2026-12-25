@@ -132,7 +132,7 @@ partial class MainForm
         statusPanel.Location = new Point(0, 0);
         statusPanel.Name = "statusPanel";
         statusPanel.Padding = new Padding(12, 6, 12, 6);
-        statusPanel.Size = new Size(964, 38);
+        statusPanel.Size = new Size(977, 38);
         statusPanel.TabIndex = 0;
         // 
         // adminLabel
@@ -149,7 +149,7 @@ partial class MainForm
         // elevateButton
         // 
         elevateButton.Dock = DockStyle.Right;
-        elevateButton.Location = new Point(856, 6);
+        elevateButton.Location = new Point(869, 6);
         elevateButton.Name = "elevateButton";
         elevateButton.Size = new Size(96, 26);
         elevateButton.TabIndex = 1;
@@ -167,7 +167,7 @@ partial class MainForm
         mainTabControl.Location = new Point(0, 38);
         mainTabControl.Name = "mainTabControl";
         mainTabControl.SelectedIndex = 0;
-        mainTabControl.Size = new Size(964, 528);
+        mainTabControl.Size = new Size(977, 548);
         mainTabControl.TabIndex = 1;
         // 
         // backupTabPage
@@ -176,7 +176,7 @@ partial class MainForm
         backupTabPage.Location = new Point(4, 26);
         backupTabPage.Name = "backupTabPage";
         backupTabPage.Padding = new Padding(8);
-        backupTabPage.Size = new Size(956, 498);
+        backupTabPage.Size = new Size(969, 518);
         backupTabPage.TabIndex = 0;
         backupTabPage.Text = "备份（重装前）";
         backupTabPage.UseVisualStyleBackColor = true;
@@ -199,7 +199,7 @@ partial class MainForm
         backupLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44F));
         backupLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         backupLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26F));
-        backupLayout.Size = new Size(940, 482);
+        backupLayout.Size = new Size(953, 502);
         backupLayout.TabIndex = 0;
         // 
         // backupTopGroup
@@ -208,7 +208,7 @@ partial class MainForm
         backupTopGroup.Dock = DockStyle.Fill;
         backupTopGroup.Location = new Point(3, 3);
         backupTopGroup.Name = "backupTopGroup";
-        backupTopGroup.Size = new Size(934, 132);
+        backupTopGroup.Size = new Size(947, 132);
         backupTopGroup.TabIndex = 0;
         backupTopGroup.TabStop = false;
         backupTopGroup.Text = "备份路径与证书密码";
@@ -233,7 +233,7 @@ partial class MainForm
         backupTopLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33F));
         backupTopLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33F));
         backupTopLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 33.34F));
-        backupTopLayout.Size = new Size(928, 110);
+        backupTopLayout.Size = new Size(941, 110);
         backupTopLayout.TabIndex = 0;
         // 
         // backupDirLabel
@@ -252,13 +252,13 @@ partial class MainForm
         backupDirTextBox.Dock = DockStyle.Fill;
         backupDirTextBox.Location = new Point(107, 3);
         backupDirTextBox.Name = "backupDirTextBox";
-        backupDirTextBox.Size = new Size(722, 23);
+        backupDirTextBox.Size = new Size(735, 23);
         backupDirTextBox.TabIndex = 1;
         // 
         // backupBrowseButton
         // 
         backupBrowseButton.Dock = DockStyle.Fill;
-        backupBrowseButton.Location = new Point(835, 3);
+        backupBrowseButton.Location = new Point(848, 3);
         backupBrowseButton.Name = "backupBrowseButton";
         backupBrowseButton.Size = new Size(90, 30);
         backupBrowseButton.TabIndex = 2;
@@ -283,7 +283,7 @@ partial class MainForm
         backupPasswordTextBox.Location = new Point(107, 39);
         backupPasswordTextBox.Name = "backupPasswordTextBox";
         backupPasswordTextBox.PasswordChar = '*';
-        backupPasswordTextBox.Size = new Size(722, 23);
+        backupPasswordTextBox.Size = new Size(735, 23);
         backupPasswordTextBox.TabIndex = 4;
         // 
         // backupConfirmLabel
@@ -303,7 +303,7 @@ partial class MainForm
         backupConfirmPasswordTextBox.Location = new Point(107, 75);
         backupConfirmPasswordTextBox.Name = "backupConfirmPasswordTextBox";
         backupConfirmPasswordTextBox.PasswordChar = '*';
-        backupConfirmPasswordTextBox.Size = new Size(722, 23);
+        backupConfirmPasswordTextBox.Size = new Size(735, 23);
         backupConfirmPasswordTextBox.TabIndex = 6;
         // 
         // backupOptionsGroup
@@ -312,7 +312,7 @@ partial class MainForm
         backupOptionsGroup.Dock = DockStyle.Fill;
         backupOptionsGroup.Location = new Point(3, 141);
         backupOptionsGroup.Name = "backupOptionsGroup";
-        backupOptionsGroup.Size = new Size(934, 62);
+        backupOptionsGroup.Size = new Size(947, 62);
         backupOptionsGroup.TabIndex = 1;
         backupOptionsGroup.TabStop = false;
         backupOptionsGroup.Text = "备份内容";
@@ -326,7 +326,7 @@ partial class MainForm
         backupOptionsFlow.Location = new Point(3, 19);
         backupOptionsFlow.Name = "backupOptionsFlow";
         backupOptionsFlow.Padding = new Padding(8, 6, 8, 0);
-        backupOptionsFlow.Size = new Size(928, 40);
+        backupOptionsFlow.Size = new Size(941, 40);
         backupOptionsFlow.TabIndex = 0;
         // 
         // backupConfigCheckBox
@@ -372,13 +372,13 @@ partial class MainForm
         backupActionPanel.Dock = DockStyle.Fill;
         backupActionPanel.Location = new Point(3, 209);
         backupActionPanel.Name = "backupActionPanel";
-        backupActionPanel.Size = new Size(934, 38);
+        backupActionPanel.Size = new Size(947, 38);
         backupActionPanel.TabIndex = 2;
         // 
         // backupStartButton
         // 
         backupStartButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        backupStartButton.Location = new Point(810, 4);
+        backupStartButton.Location = new Point(823, 4);
         backupStartButton.Name = "backupStartButton";
         backupStartButton.Size = new Size(124, 30);
         backupStartButton.TabIndex = 1;
@@ -408,7 +408,7 @@ partial class MainForm
         backupSitesDataGridView.ReadOnly = true;
         backupSitesDataGridView.RowHeadersVisible = false;
         backupSitesDataGridView.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        backupSitesDataGridView.Size = new Size(934, 200);
+        backupSitesDataGridView.Size = new Size(947, 220);
         backupSitesDataGridView.TabIndex = 3;
         // 
         // siteNameColumn
@@ -450,9 +450,9 @@ partial class MainForm
         // 
         backupHintLabel.AutoSize = true;
         backupHintLabel.Dock = DockStyle.Fill;
-        backupHintLabel.Location = new Point(3, 456);
+        backupHintLabel.Location = new Point(3, 476);
         backupHintLabel.Name = "backupHintLabel";
-        backupHintLabel.Size = new Size(934, 26);
+        backupHintLabel.Size = new Size(947, 26);
         backupHintLabel.TabIndex = 4;
         backupHintLabel.Text = "提示：备份目录请放在站点目录之外（例如 D:\\IISBackup）；PFX 密码在恢复时必须一致。";
         backupHintLabel.TextAlign = ContentAlignment.MiddleLeft;
@@ -801,7 +801,7 @@ partial class MainForm
         helpTabPage.Location = new Point(4, 26);
         helpTabPage.Name = "helpTabPage";
         helpTabPage.Padding = new Padding(8);
-        helpTabPage.Size = new Size(1072, 540);
+        helpTabPage.Size = new Size(956, 498);
         helpTabPage.TabIndex = 2;
         helpTabPage.Text = "使用说明";
         helpTabPage.UseVisualStyleBackColor = true;
@@ -816,7 +816,7 @@ partial class MainForm
         helpTextBox.Name = "helpTextBox";
         helpTextBox.ReadOnly = true;
         helpTextBox.ScrollBars = ScrollBars.Vertical;
-        helpTextBox.Size = new Size(1056, 524);
+        helpTextBox.Size = new Size(940, 482);
         helpTextBox.TabIndex = 0;
         helpTextBox.Text = resources.GetString("helpTextBox.Text");
         // 
@@ -824,10 +824,10 @@ partial class MainForm
         // 
         progressPanel.Controls.Add(progressLayout);
         progressPanel.Dock = DockStyle.Bottom;
-        progressPanel.Location = new Point(0, 566);
+        progressPanel.Location = new Point(0, 586);
         progressPanel.Name = "progressPanel";
         progressPanel.Padding = new Padding(8, 6, 8, 8);
-        progressPanel.Size = new Size(964, 160);
+        progressPanel.Size = new Size(977, 160);
         progressPanel.TabIndex = 2;
         // 
         // progressLayout
@@ -845,8 +845,8 @@ partial class MainForm
         progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 16F));
         progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 22F));
         progressLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
-        progressLayout.Size = new Size(948, 146);
+        progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 43F));
+        progressLayout.Size = new Size(961, 146);
         progressLayout.TabIndex = 0;
         // 
         // progressBar
@@ -854,7 +854,7 @@ partial class MainForm
         progressBar.Dock = DockStyle.Fill;
         progressBar.Location = new Point(3, 3);
         progressBar.Name = "progressBar";
-        progressBar.Size = new Size(942, 10);
+        progressBar.Size = new Size(955, 10);
         progressBar.TabIndex = 0;
         // 
         // statusLabel
@@ -863,7 +863,7 @@ partial class MainForm
         statusLabel.Dock = DockStyle.Fill;
         statusLabel.Location = new Point(3, 16);
         statusLabel.Name = "statusLabel";
-        statusLabel.Size = new Size(942, 22);
+        statusLabel.Size = new Size(955, 22);
         statusLabel.TabIndex = 1;
         statusLabel.Text = "就绪";
         statusLabel.TextAlign = ContentAlignment.MiddleLeft;
@@ -876,7 +876,7 @@ partial class MainForm
         logRichTextBox.Name = "logRichTextBox";
         logRichTextBox.ReadOnly = true;
         logRichTextBox.ScrollBars = RichTextBoxScrollBars.Vertical;
-        logRichTextBox.Size = new Size(942, 72);
+        logRichTextBox.Size = new Size(955, 59);
         logRichTextBox.TabIndex = 2;
         logRichTextBox.Text = "";
         logRichTextBox.WordWrap = false;
@@ -886,15 +886,15 @@ partial class MainForm
         logToolPanel.Controls.Add(cancelButton);
         logToolPanel.Controls.Add(clearLogButton);
         logToolPanel.Dock = DockStyle.Fill;
-        logToolPanel.Location = new Point(3, 119);
+        logToolPanel.Location = new Point(3, 106);
         logToolPanel.Name = "logToolPanel";
-        logToolPanel.Size = new Size(942, 24);
+        logToolPanel.Size = new Size(955, 37);
         logToolPanel.TabIndex = 3;
         // 
         // cancelButton
         // 
         cancelButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        cancelButton.Location = new Point(854, 0);
+        cancelButton.Location = new Point(867, 3);
         cancelButton.Name = "cancelButton";
         cancelButton.Size = new Size(88, 28);
         cancelButton.TabIndex = 1;
@@ -905,7 +905,7 @@ partial class MainForm
         // clearLogButton
         // 
         clearLogButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        clearLogButton.Location = new Point(760, 0);
+        clearLogButton.Location = new Point(773, 3);
         clearLogButton.Name = "clearLogButton";
         clearLogButton.Size = new Size(88, 28);
         clearLogButton.TabIndex = 0;
@@ -917,7 +917,7 @@ partial class MainForm
         // 
         AutoScaleDimensions = new SizeF(7F, 17F);
         AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(964, 726);
+        ClientSize = new Size(977, 746);
         Controls.Add(mainTabControl);
         Controls.Add(statusPanel);
         Controls.Add(progressPanel);
