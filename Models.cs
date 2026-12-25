@@ -1,0 +1,93 @@
+namespace IisSiteMigrator;
+
+/// <summary>
+/// 备份清单，写入备份目录下的 manifest.json。
+/// </summary>
+internal sealed class Manifest
+{
+    public string BackupName { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+    public string SourceMachine { get; set; } = "";
+    public List<SiteManifest> Sites { get; set; } = [];
+}
+
+internal sealed class SiteManifest
+{
+    public string Name { get; set; } = "";
+    public string PhysicalPath { get; set; } = "";
+    public string AppPoolName { get; set; } = "";
+    public List<BindingManifest> Bindings { get; set; } = [];
+}
+
+internal sealed class BindingManifest
+{
+    public string Protocol { get; set; } = "";
+    public string BindingInformation { get; set; } = "";
+    public string? CertificateThumbprint { get; set; }
+}
+
+/// <summary>
+/// 站点预览信息（只读展示当前 IIS 配置）。
+/// </summary>
+internal sealed record SiteInfo(
+    string Name,
+    string PhysicalPath,
+    string AppPoolName,
+    string BindingsText,
+    string CertificateText);
+
+/// <summary>
+/// 新旧服务器物理路径前缀映射，用于重装后盘符或目录变化。
+/// </summary>
+internal sealed record PathMapping(string OldPrefix, string NewPrefix);
+
+internal sealed class BackupOptions
+{
+    public string BackupDirectory { get; set; } = "";
+    public string CertificatePassword { get; set; } = "";
+    public bool BackupConfig { get; set; } = true;
+    public bool BackupCertificates { get; set; } = true;
+    public bool BackupSiteFiles { get; set; } = true;
+}
+
+internal sealed class RestoreOptions
+{
+    public string BackupDirectory { get; set; } = "";
+    public string CertificatePassword { get; set; } = "";
+    public bool RestoreConfig { get; set; } = true;
+    public bool ImportCertificates { get; set; } = true;
+    public bool RestoreSiteFiles { get; set; } = true;
+    public bool RebindCertificates { get; set; } = true;
+    public List<PathMapping> PathMappings { get; set; } = [];
+}
+
+internal enum MigrationLogLevel
+{
+    Info,
+    Success,
+    Warning,
+    Error
+}
+
+internal sealed record MigrationEvent(
+    MigrationLogLevel Level,
+    string Message,
+    int Percent = -1);
+
+/// <summary>
+/// 界面状态持久化（仅保存路径、选项与映射，绝不保存密码）。
+/// </summary>
+internal sealed class UiSettings
+{
+    public string BackupDirectory { get; set; } = "";
+    public string RestoreDirectory { get; set; } = "";
+    public bool BackupConfig { get; set; } = true;
+    public bool BackupCertificates { get; set; } = true;
+    public bool BackupSiteFiles { get; set; } = true;
+    public bool RestoreConfig { get; set; } = true;
+    public bool ImportCertificates { get; set; } = true;
+    public bool RestoreSiteFiles { get; set; } = true;
+    public bool RebindCertificates { get; set; } = true;
+    public List<PathMapping> PathMappings { get; set; } = [];
+    public int SelectedTabIndex { get; set; }
+}

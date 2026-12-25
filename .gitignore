@@ -1,0 +1,17 @@
+## Visual Studio / MSBuild 输出
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+## 发布产物
+publish/
+*.pubxml.user
+
+## 系统/编辑器临时文件
+Thumbs.db
+.DS_Store
+*.log

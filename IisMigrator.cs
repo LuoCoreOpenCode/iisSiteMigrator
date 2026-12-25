@@ -1,0 +1,512 @@
+using System.Diagnostics;
+using System.Security.Cryptography.X509Certificates;
+using System.Security.Principal;
+using System.Text.Json;
+using Microsoft.Web.Administration;
+
+namespace IisSiteMigrator;
+
+/// <summary>
+/// IIS 站点备份/恢复核心逻辑，不依赖 WinForms 控件，便于单独测试。
+/// </summary>
+internal sealed class IisMigrator
+{
+    private readonly IProgress<MigrationEvent> _reporter;
+
+    public IisMigrator(IProgress<MigrationEvent> reporter)
+    {
+        _reporter = reporter;
+    }
+
+    public static bool IsAdministrator()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
+    public static string InetsrvPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+        "System32", "inetsrv");
+
+    public static string AppCmdPath => Path.Combine(InetsrvPath, "appcmd.exe");
+
+    public static void EnsureIisInstalled()
+    {
+        if (!File.Exists(AppCmdPath))
+        {
+            throw new InvalidOperationException(
+                "未检测到 IIS（找不到 " + AppCmdPath + "）。请先通过“启用或关闭 Windows 功能”安装 IIS 后再执行。");
+        }
+    }
+
+    private void Report(string message, MigrationLogLevel level = MigrationLogLevel.Info, int percent = -1)
+        => _reporter.Report(new MigrationEvent(level, message, percent));
+
+    /// <summary>
+    /// 读取当前 IIS 站点清单，供界面预览。
+    /// </summary>
+    public static IReadOnlyList<SiteInfo> GetSites()
+    {
+        EnsureIisInstalled();
+        var result = new List<SiteInfo>();
+        using var sm = new ServerManager();
+        foreach (var site in sm.Sites)
+        {
+            var rootVd = site.Applications["/"]?.VirtualDirectories["/"];
+            var bindings = site.Bindings.ToList();
+            var thumbs = bindings
+                .Where(b => b.Protocol.Equals("https", StringComparison.OrdinalIgnoreCase) && b.CertificateHash is { Length: > 0 })
+                .Select(b => Convert.ToHexString(b.CertificateHash!))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            result.Add(new SiteInfo(
+                site.Name,
+                rootVd?.PhysicalPath ?? "",
+                site.ApplicationDefaults.ApplicationPoolName,
+                string.Join("; ", bindings.Select(b => $"{b.Protocol}://{b.BindingInformation}")),
+                thumbs.Count == 0 ? "无" : string.Join(", ", thumbs)));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 备份 IIS 配置、SSL 证书（含私钥）和站点物理文件，并生成 manifest.json。
+    /// </summary>
+    public async Task<Manifest> BackupAsync(BackupOptions options, CancellationToken ct)
+    {
+        EnsureIisInstalled();
+
+        if (string.IsNullOrWhiteSpace(options.BackupDirectory))
+            throw new InvalidOperationException("请先选择备份目录。");
+        if (options.BackupCertificates && string.IsNullOrEmpty(options.CertificatePassword))
+            throw new InvalidOperationException("备份证书时必须设置 PFX 密码（不允许使用空密码）。");
+        if (!options.BackupConfig && !options.BackupCertificates && !options.BackupSiteFiles)
+            throw new InvalidOperationException("请至少勾选一项备份内容。");
+
+        var outDir = Path.GetFullPath(options.BackupDirectory);
+        Directory.CreateDirectory(outDir);
+        Report($"备份目标目录：{outDir}", MigrationLogLevel.Info, 5);
+
+        var backupName = "IISMig_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
+        var manifest = new Manifest
+        {
+            BackupName = backupName,
+            CreatedAt = DateTime.Now,
+            SourceMachine = Environment.MachineName
+        };
+
+        if (options.BackupConfig)
+        {
+            Report($"正在创建 IIS 配置备份：{backupName}", MigrationLogLevel.Info, 10);
+            await RunAppCmdAsync($"add backup \"{backupName}\"", ct);
+            var src = Path.Combine(InetsrvPath, "backup", backupName);
+            var dst = Path.Combine(outDir, "configBackup");
+            await CopyDirectoryAsync(src, dst, ct);
+            Report("IIS 配置备份完成（applicationHost.config / administration.config 等）。", MigrationLogLevel.Success, 25);
+        }
+
+        var certDir = Path.Combine(outDir, "certs");
+        var exported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var certStore = new X509Store(StoreName.My, StoreLocation.LocalMachine);
+        if (options.BackupCertificates)
+            certStore.Open(OpenFlags.ReadOnly);
+
+        using var sm = new ServerManager();
+        var sites = sm.Sites.ToList();
+        Report($"检测到 {sites.Count} 个 IIS 站点。", MigrationLogLevel.Info, 30);
+
+        for (var i = 0; i < sites.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var site = sites[i];
+            var rootApp = site.Applications["/"];
+            var rootVd = rootApp?.VirtualDirectories["/"];
+
+            var siteM = new SiteManifest
+            {
+                Name = site.Name,
+                PhysicalPath = rootVd?.PhysicalPath ?? "",
+                AppPoolName = rootApp?.ApplicationPoolName ?? ""
+            };
+
+            foreach (var b in site.Bindings)
+            {
+                string? thumb = null;
+                if (b.Protocol.Equals("https", StringComparison.OrdinalIgnoreCase) && b.CertificateHash is { Length: > 0 })
+                {
+                    thumb = Convert.ToHexString(b.CertificateHash!);
+                }
+
+                siteM.Bindings.Add(new BindingManifest
+                {
+                    Protocol = b.Protocol,
+                    BindingInformation = b.BindingInformation,
+                    CertificateThumbprint = thumb
+                });
+
+                if (options.BackupCertificates && !string.IsNullOrEmpty(thumb) && exported.Add(thumb))
+                {
+                    ExportCertificate(certStore, thumb, certDir, options.CertificatePassword);
+                }
+            }
+
+            manifest.Sites.Add(siteM);
+
+            if (options.BackupSiteFiles && !string.IsNullOrEmpty(siteM.PhysicalPath))
+            {
+                var siteSrc = siteM.PhysicalPath;
+                var siteDst = Path.Combine(outDir, "sites", SanitizeFileName(site.Name));
+                if (Directory.Exists(siteSrc))
+                {
+                    Report($"正在复制站点文件：{site.Name}（{siteSrc}）", MigrationLogLevel.Info);
+                    await CopyDirectoryAsync(siteSrc, siteDst, ct);
+                }
+                else
+                {
+                    Report($"站点目录不存在，跳过文件复制：{siteSrc}", MigrationLogLevel.Warning);
+                }
+            }
+
+            var percent = 30 + (int)((i + 1) * 60.0 / Math.Max(1, sites.Count));
+            Report($"已处理站点：{site.Name}", MigrationLogLevel.Info, percent);
+        }
+
+        var manifestPath = Path.Combine(outDir, "manifest.json");
+        await File.WriteAllTextAsync(
+            manifestPath,
+            JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }),
+            ct);
+
+        Report($"清单已写入：{manifestPath}", MigrationLogLevel.Success, 100);
+        return manifest;
+    }
+
+    private void ExportCertificate(X509Store certStore, string thumbprint, string certDir, string password)
+    {
+        var cert = certStore.Certificates
+            .Find(X509FindType.FindByThumbprint, thumbprint, false)
+            .OfType<X509Certificate2>()
+            .FirstOrDefault();
+
+        if (cert is null)
+        {
+            Report($"本地计算机\\个人 中找不到证书 {thumbprint}，跳过导出。", MigrationLogLevel.Warning);
+            return;
+        }
+        if (!cert.HasPrivateKey)
+        {
+            Report($"证书 {thumbprint}（{cert.Subject}）不含私钥，无法用于 HTTPS 恢复，请检查证书安装。", MigrationLogLevel.Warning);
+            return;
+        }
+
+        Directory.CreateDirectory(certDir);
+        var pfxBytes = cert.Export(X509ContentType.Pfx, password);
+        var pfxPath = Path.Combine(certDir, thumbprint + ".pfx");
+        File.WriteAllBytes(pfxPath, pfxBytes);
+        Report($"已导出证书：{cert.Subject}（{thumbprint}）", MigrationLogLevel.Success);
+    }
+
+    /// <summary>
+    /// 按清单还原 IIS 配置、证书、站点文件，并重新绑定 HTTPS 证书。
+    /// </summary>
+    public async Task RestoreAsync(RestoreOptions options, CancellationToken ct)
+    {
+        EnsureIisInstalled();
+
+        if (string.IsNullOrWhiteSpace(options.BackupDirectory))
+            throw new InvalidOperationException("请先选择备份目录。");
+        if (options.ImportCertificates && string.IsNullOrEmpty(options.CertificatePassword))
+            throw new InvalidOperationException("导入证书时必须输入备份时的 PFX 密码（不允许使用空密码）。");
+
+        var inDir = Path.GetFullPath(options.BackupDirectory);
+        var manifestPath = Path.Combine(inDir, "manifest.json");
+        if (!File.Exists(manifestPath))
+            throw new InvalidOperationException("备份目录中找不到 manifest.json，请确认目录选择正确。");
+
+        var manifest = JsonSerializer.Deserialize<Manifest>(await File.ReadAllTextAsync(manifestPath, ct))
+            ?? throw new InvalidOperationException("manifest.json 内容无效。");
+
+        Report($"准备还原备份：{manifest.BackupName}（源机器：{manifest.SourceMachine}，站点数：{manifest.Sites.Count}）",
+            MigrationLogLevel.Info, 5);
+
+        // 1. 还原 appcmd 配置备份
+        if (options.RestoreConfig)
+        {
+            var configSrc = Path.Combine(inDir, "configBackup");
+            if (!Directory.Exists(configSrc))
+                throw new InvalidOperationException("备份目录缺少 configBackup 文件夹，无法还原 IIS 配置。");
+
+            var backupDst = Path.Combine(InetsrvPath, "backup", manifest.BackupName);
+            await CopyDirectoryAsync(configSrc, backupDst, ct);
+            Report($"正在执行 appcmd restore backup \"{manifest.BackupName}\"", MigrationLogLevel.Info, 15);
+            await RunAppCmdAsync($"restore backup \"{manifest.BackupName}\"", ct);
+            Report("IIS 配置还原完成。", MigrationLogLevel.Success, 30);
+        }
+
+        // 2. 导入含私钥的 PFX 证书到 本地计算机\个人
+        if (options.ImportCertificates)
+        {
+            var certDir = Path.Combine(inDir, "certs");
+            if (Directory.Exists(certDir))
+            {
+                using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
+                store.Open(OpenFlags.ReadWrite);
+                var pfxFiles = Directory.GetFiles(certDir, "*.pfx");
+                for (var i = 0; i < pfxFiles.Length; i++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var pfx = pfxFiles[i];
+                    var bytes = await File.ReadAllBytesAsync(pfx, ct);
+                    var col = X509CertificateLoader.LoadPkcs12Collection(
+                        bytes,
+                        options.CertificatePassword,
+                        X509KeyStorageFlags.MachineKeySet |
+                        X509KeyStorageFlags.PersistKeySet |
+                        X509KeyStorageFlags.Exportable);
+
+                    foreach (var cert in col)
+                    {
+                        var exists = store.Certificates
+                            .Find(X509FindType.FindByThumbprint, cert.Thumbprint, false)
+                            .Count > 0;
+                        if (exists)
+                        {
+                            Report($"证书已存在，跳过导入：{cert.Subject}（{cert.Thumbprint}）", MigrationLogLevel.Info);
+                        }
+                        else
+                        {
+                            store.Add(cert);
+                            Report($"已导入证书：{cert.Subject}（{cert.Thumbprint}）", MigrationLogLevel.Success);
+                        }
+                    }
+
+                    Report($"证书导入进度：{i + 1}/{pfxFiles.Length}", MigrationLogLevel.Info,
+                        30 + (int)((i + 1) * 20.0 / Math.Max(1, pfxFiles.Length)));
+                }
+            }
+            else
+            {
+                Report("备份目录中没有 certs 文件夹，跳过证书导入。", MigrationLogLevel.Warning);
+            }
+        }
+
+        // 3. 应用路径映射（若新机盘符/目录不同，需在还原文件前改好 IIS 中的物理路径）
+        if (options.PathMappings.Count > 0 && (options.RestoreConfig || options.RebindCertificates))
+        {
+            ApplyPhysicalPathMappings(manifest, options.PathMappings);
+        }
+
+        // 4. 还原站点物理文件
+        if (options.RestoreSiteFiles)
+        {
+            for (var i = 0; i < manifest.Sites.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var siteM = manifest.Sites[i];
+                var siteSrc = Path.Combine(inDir, "sites", SanitizeFileName(siteM.Name));
+                var targetPath = ApplyPathMapping(siteM.PhysicalPath, options.PathMappings);
+
+                if (!string.IsNullOrEmpty(targetPath) && Directory.Exists(siteSrc))
+                {
+                    Report($"正在还原站点文件：{siteM.Name} → {targetPath}", MigrationLogLevel.Info);
+                    await CopyDirectoryAsync(siteSrc, targetPath, ct);
+                }
+                else if (!Directory.Exists(siteSrc))
+                {
+                    Report($"未找到站点文件备份：{siteSrc}", MigrationLogLevel.Warning);
+                }
+                else
+                {
+                    Report($"站点 {siteM.Name} 清单中没有物理路径，跳过文件还原。", MigrationLogLevel.Warning);
+                }
+
+                Report($"站点文件还原进度：{i + 1}/{manifest.Sites.Count}", MigrationLogLevel.Info,
+                    50 + (int)((i + 1) * 35.0 / Math.Max(1, manifest.Sites.Count)));
+            }
+        }
+
+        // 5. 重新绑定 HTTPS 证书（appcmd 还原后证书引用通常不会自动关联）
+        if (options.RebindCertificates)
+        {
+            using var sm = new ServerManager();
+            using var certStore = new X509Store(StoreName.My, StoreLocation.LocalMachine);
+            certStore.Open(OpenFlags.ReadOnly);
+            var changed = false;
+
+            foreach (var siteM in manifest.Sites)
+            {
+                ct.ThrowIfCancellationRequested();
+                var site = sm.Sites[siteM.Name];
+                if (site is null)
+                {
+                    Report($"站点不存在，跳过证书重绑：{siteM.Name}", MigrationLogLevel.Warning);
+                    continue;
+                }
+
+                foreach (var bm in siteM.Bindings.Where(x =>
+                    x.Protocol.Equals("https", StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrEmpty(x.CertificateThumbprint)))
+                {
+                    var cert = certStore.Certificates
+                        .Find(X509FindType.FindByThumbprint, bm.CertificateThumbprint!, false)
+                        .OfType<X509Certificate2>()
+                        .FirstOrDefault();
+
+                    if (cert is null || !cert.HasPrivateKey)
+                    {
+                        Report($"找不到含私钥的证书 {bm.CertificateThumbprint}，站点 {siteM.Name} 的 HTTPS 绑定未更新。",
+                            MigrationLogLevel.Warning);
+                        continue;
+                    }
+
+                    var binding = site.Bindings.FirstOrDefault(x =>
+                        x.Protocol.Equals(bm.Protocol, StringComparison.OrdinalIgnoreCase) &&
+                        x.BindingInformation.Equals(bm.BindingInformation, StringComparison.OrdinalIgnoreCase));
+
+                    if (binding is null)
+                    {
+                        Report($"站点 {siteM.Name} 中找不到绑定 {bm.BindingInformation}，跳过。", MigrationLogLevel.Warning);
+                        continue;
+                    }
+
+                    binding.CertificateHash = cert.GetCertHash();
+                    binding.CertificateStoreName = "My";
+                    changed = true;
+                    Report($"已重新绑定证书：{siteM.Name} / {bm.BindingInformation} → {cert.Thumbprint}",
+                        MigrationLogLevel.Success);
+                }
+            }
+
+            if (changed)
+            {
+                sm.CommitChanges();
+            }
+        }
+
+        Report("正在重启 IIS（iisreset）……", MigrationLogLevel.Info, 95);
+        await RunAppCmdAsync("reset", ct);
+        Report("恢复全部完成，请逐一访问站点验证。", MigrationLogLevel.Success, 100);
+    }
+
+    private void ApplyPhysicalPathMappings(Manifest manifest, IReadOnlyList<PathMapping> mappings)
+    {
+        using var sm = new ServerManager();
+        var changed = false;
+        foreach (var siteM in manifest.Sites)
+        {
+            var mapped = ApplyPathMapping(siteM.PhysicalPath, mappings);
+            if (string.Equals(mapped, siteM.PhysicalPath, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var site = sm.Sites[siteM.Name];
+            var vd = site?.Applications["/"]?.VirtualDirectories["/"];
+            if (vd is null)
+            {
+                Report($"站点 {siteM.Name} 不存在，无法应用路径映射。", MigrationLogLevel.Warning);
+                continue;
+            }
+
+            Report($"物理路径映射：{siteM.Name}  {vd.PhysicalPath} → {mapped}", MigrationLogLevel.Info);
+            vd.PhysicalPath = mapped;
+            changed = true;
+        }
+        if (changed)
+            sm.CommitChanges();
+    }
+
+    internal static string ApplyPathMapping(string path, IReadOnlyList<PathMapping> mappings)
+    {
+        if (string.IsNullOrEmpty(path)) return path;
+        foreach (var mapping in mappings)
+        {
+            var oldPrefix = mapping.OldPrefix.TrimEnd('\\', '/');
+            var newPrefix = mapping.NewPrefix.TrimEnd('\\', '/');
+            if (oldPrefix.Length == 0 || newPrefix.Length == 0) continue;
+
+            if (path.Equals(oldPrefix, StringComparison.OrdinalIgnoreCase))
+                return newPrefix;
+
+            if (path.StartsWith(oldPrefix + "\\", StringComparison.OrdinalIgnoreCase))
+                return newPrefix + path[oldPrefix.Length..];
+        }
+        return path;
+    }
+
+    private async Task<string> RunAppCmdAsync(string arguments, CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = AppCmdPath,
+            Arguments = arguments,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+
+        using var process = new Process { StartInfo = psi };
+        if (!process.Start())
+            throw new InvalidOperationException("无法启动 appcmd.exe。");
+
+        var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
+        var stderrTask = process.StandardError.ReadToEndAsync(ct);
+        await process.WaitForExitAsync(ct);
+
+        var stdout = await stdoutTask;
+        var stderr = await stderrTask;
+        if (process.ExitCode != 0)
+        {
+            var detail = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
+            // 跨机器还原时，应用程序池自定义账号等加密节可能因 machine key 不同而失败
+            if (arguments.StartsWith("restore", StringComparison.OrdinalIgnoreCase))
+            {
+                detail += "\n提示：跨机器还原可能因配置加密密钥不同导致失败，可取消勾选“还原 IIS 配置”，改用 Web Deploy 或手工导入站点配置。";
+            }
+            throw new InvalidOperationException($"appcmd {arguments} 执行失败：{detail.Trim()}");
+        }
+        return stdout;
+    }
+
+    private async Task CopyDirectoryAsync(string src, string dst, CancellationToken ct)
+    {
+        if (!Directory.Exists(src)) return;
+
+        // 防止备份目录位于站点目录内时产生无限递归复制
+        if (IsSameOrSubPath(dst, src))
+        {
+            Report($"目标路径位于源路径内部，已跳过复制以避免递归：{src} → {dst}", MigrationLogLevel.Warning);
+            return;
+        }
+
+        Directory.CreateDirectory(dst);
+        foreach (var file in Directory.EnumerateFiles(src))
+        {
+            ct.ThrowIfCancellationRequested();
+            File.Copy(file, Path.Combine(dst, Path.GetFileName(file)), true);
+        }
+
+        foreach (var dir in Directory.EnumerateDirectories(src))
+        {
+            ct.ThrowIfCancellationRequested();
+            await CopyDirectoryAsync(dir, Path.Combine(dst, Path.GetFileName(dir)), ct);
+        }
+    }
+
+    private static bool IsSameOrSubPath(string candidate, string parent)
+    {
+        var c = Path.GetFullPath(candidate).TrimEnd('\\', '/');
+        var p = Path.GetFullPath(parent).TrimEnd('\\', '/');
+        return c.Equals(p, StringComparison.OrdinalIgnoreCase) ||
+               c.StartsWith(p + "\\", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string SanitizeFileName(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var sb = new System.Text.StringBuilder(name.Length);
+        foreach (var ch in name)
+            sb.Append(invalid.Contains(ch) ? '_' : ch);
+        return sb.ToString().TrimEnd(' ', '.');
+    }
+}
