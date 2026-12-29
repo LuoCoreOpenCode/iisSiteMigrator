@@ -1,5 +1,7 @@
 # IIS 站点一键备份与恢复工具（IisSiteMigrator）
 
+> 当前版本：**v0.01**（exe 属性 `ProductVersion = 0.01`、`FileVersion = 0.0.1.0`）
+
 一个 Windows 窗体（WinForms）桌面程序，用于在**重装 Windows 系统前后**，把 IIS 上多个站点的配置、域名绑定、端口、SSL 证书和网站文件一次性打包备份，并在新系统装好 IIS 后按步骤一键还原，免去逐站点手工配置的麻烦。
 
 ![界面预览](docs/ui-preview.png)
@@ -231,15 +233,20 @@ D:\IISBackup\
 dotnet build IisSiteMigrator.sln -c Release
 ```
 
-### 发布为免安装运行时的单文件程序（推荐用于服务器）
+### 发布为免安装运行时的单文件程序（推荐用于分发 / 服务器）
 
-如果目标服务器没有安装 .NET 10 桌面运行时，可发布自包含单文件版本：
+如果目标服务器没有安装 .NET 10 桌面运行时，可发布自包含单文件版本（v0.01 即按此方式打包）：
 
 ```bash
-dotnet publish IisSiteMigrator/IisSiteMigrator.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+dotnet publish IisSiteMigrator/IisSiteMigrator.csproj -c Release -r win-x64 --self-contained true ^
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true ^
+  -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false ^
+  -o IisSiteMigrator/dist/v0.01-win-x64
 ```
 
-把 `publish\IisSiteMigrator.exe` 单个文件拷贝到服务器即可运行。
+生成单个 `IisSiteMigrator.exe`（v0.01 约 49 MB，已内置 .NET 运行时与压缩），无需安装 .NET，直接拷给对方双击运行即可（程序需要管理员权限才能执行 IIS 操作，非管理员启动时界面会提示并支持「提权重启」）。
+
+> `dist/` 目录已加入 `.gitignore`，不随仓库提交；`v0.01` 的 `ProductVersion` 为 `0.01`、`FileVersion` 为 `0.0.1.0`，版本号定义在 `IisSiteMigrator.csproj` 的 `<Version>` / `<FileVersion>` / `<InformationalVersion>`。
 
 ---
 

@@ -16,6 +16,7 @@ public partial class MainForm : Form
     {
         InitializeComponent();
         _progress = new Progress<MigrationEvent>(OnMigrationEvent);
+        Text = $"IIS 站点一键备份与恢复工具 v{Application.ProductVersion}";
     }
 
     private static string SettingsPath => Path.Combine(
@@ -40,7 +41,7 @@ public partial class MainForm : Form
         {
             LoadEnvironmentVariableList();
         }
-        Log("程序已启动。备份前请确认以管理员身份运行，并妥善保管 PFX 密码。");
+        Log($"程序已启动（v{Application.ProductVersion}）。备份前请确认以管理员身份运行，并妥善保管 PFX 密码。");
     }
 
     private void ElevateButton_Click(object? sender, EventArgs e)

@@ -9,6 +9,7 @@ obj/
 
 ## 发布产物
 publish/
+dist/
 Properties/PublishProfiles/
 *.pubxml.user
 
