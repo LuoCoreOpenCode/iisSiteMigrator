@@ -1,6 +1,8 @@
 # IIS 站点一键备份与恢复工具（IisSiteMigrator）
 
 > 当前版本：**v0.01**（exe 属性 `ProductVersion = 0.01`、`FileVersion = 0.0.1.0`）
+>
+> **下载**：前往 [Releases](https://github.com/LuoCoreOpenCode/iisSiteMigrator/releases/latest) 下载 `IisSiteMigrator.exe`（单文件版，约 49 MB，已内置 .NET 运行时，无需安装 .NET）或 `IisSiteMigrator-v0.01-win-x64.zip` 压缩包。
 
 一个 Windows 窗体（WinForms）桌面程序，用于在**重装 Windows 系统前后**，把 IIS 上多个站点的配置、域名绑定、端口、SSL 证书和网站文件一次性打包备份，并在新系统装好 IIS 后按步骤一键还原，免去逐站点手工配置的麻烦。
 
