@@ -1096,7 +1096,7 @@ partial class MainForm
         envDirTextBox.Location = new Point(168, 4);
         envDirTextBox.Margin = new Padding(5, 4, 5, 4);
         envDirTextBox.Name = "envDirTextBox";
-        envDirTextBox.Size = new Size(1157, 27);
+        envDirTextBox.Size = new Size(1157, 30);
         envDirTextBox.TabIndex = 1;
         // 
         // envBrowseButton
@@ -1161,26 +1161,23 @@ partial class MainForm
         // 
         envDataGridView.AllowUserToAddRows = false;
         envDataGridView.AllowUserToDeleteRows = false;
-        envDataGridView.Columns.AddRange(new DataGridViewColumn[] {
-            envScopeColumn,
-            envNameColumn,
-            envBackupValueColumn,
-            envCurrentValueColumn,
-            envStatusColumn});
+        envDataGridView.ColumnHeadersHeight = 34;
+        envDataGridView.Columns.AddRange(new DataGridViewColumn[] { envScopeColumn, envNameColumn, envBackupValueColumn, envCurrentValueColumn, envStatusColumn });
         envDataGridView.Dock = DockStyle.Fill;
         envDataGridView.Location = new Point(5, 192);
         envDataGridView.Margin = new Padding(5, 4, 5, 4);
-        envDataGridView.MultiSelect = true;
         envDataGridView.Name = "envDataGridView";
         envDataGridView.ReadOnly = true;
         envDataGridView.RowHeadersVisible = false;
+        envDataGridView.RowHeadersWidth = 62;
         envDataGridView.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        envDataGridView.Size = new Size(1491, 444);
+        envDataGridView.Size = new Size(1491, 481);
         envDataGridView.TabIndex = 2;
         // 
         // envScopeColumn
         // 
         envScopeColumn.HeaderText = "范围";
+        envScopeColumn.MinimumWidth = 8;
         envScopeColumn.Name = "envScopeColumn";
         envScopeColumn.ReadOnly = true;
         envScopeColumn.Width = 130;
@@ -1188,6 +1185,7 @@ partial class MainForm
         // envNameColumn
         // 
         envNameColumn.HeaderText = "变量名";
+        envNameColumn.MinimumWidth = 8;
         envNameColumn.Name = "envNameColumn";
         envNameColumn.ReadOnly = true;
         envNameColumn.Width = 340;
@@ -1195,6 +1193,7 @@ partial class MainForm
         // envBackupValueColumn
         // 
         envBackupValueColumn.HeaderText = "备份值";
+        envBackupValueColumn.MinimumWidth = 8;
         envBackupValueColumn.Name = "envBackupValueColumn";
         envBackupValueColumn.ReadOnly = true;
         envBackupValueColumn.Width = 440;
@@ -1202,6 +1201,7 @@ partial class MainForm
         // envCurrentValueColumn
         // 
         envCurrentValueColumn.HeaderText = "本机当前值";
+        envCurrentValueColumn.MinimumWidth = 8;
         envCurrentValueColumn.Name = "envCurrentValueColumn";
         envCurrentValueColumn.ReadOnly = true;
         envCurrentValueColumn.Width = 440;
@@ -1209,6 +1209,7 @@ partial class MainForm
         // envStatusColumn
         // 
         envStatusColumn.HeaderText = "状态";
+        envStatusColumn.MinimumWidth = 8;
         envStatusColumn.Name = "envStatusColumn";
         envStatusColumn.ReadOnly = true;
         envStatusColumn.Width = 120;
@@ -1403,7 +1404,6 @@ partial class MainForm
         envLayout.ResumeLayout(false);
         envLayout.PerformLayout();
         envTopGroup.ResumeLayout(false);
-        envTopGroup.PerformLayout();
         envTopLayout.ResumeLayout(false);
         envTopLayout.PerformLayout();
         envActionPanel.ResumeLayout(false);
