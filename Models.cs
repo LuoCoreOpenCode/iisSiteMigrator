@@ -38,6 +38,17 @@ internal sealed class BindingManifest
 internal sealed record CleanupItem(string Kind, string Name, string Detail, string BindingsText);
 
 /// <summary>
+/// env.txt 中的一条环境变量及其与本机当前值的对比结果。
+/// </summary>
+internal sealed record EnvironmentVariableEntry(
+    string Scope,
+    EnvironmentVariableTarget Target,
+    string Name,
+    string BackupValue,
+    string CurrentValue,
+    string Status);
+
+/// <summary>
 /// 站点预览信息（只读展示当前 IIS 配置）。
 /// </summary>
 internal sealed record SiteInfo(
@@ -94,6 +105,7 @@ internal sealed class UiSettings
     public int SettingsVersion { get; set; } = 2;
     public string BackupDirectory { get; set; } = "";
     public string RestoreDirectory { get; set; } = "";
+    public string EnvDirectory { get; set; } = "";
     public bool BackupConfig { get; set; } = true;
     public bool BackupCertificates { get; set; } = true;
     public bool BackupSiteFiles { get; set; } = true;

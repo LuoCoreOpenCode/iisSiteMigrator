@@ -1,11 +1,13 @@
-using System.Collections;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Web.Administration;
+using Microsoft.Win32;
 
 namespace IisSiteMigrator;
 
@@ -690,9 +692,178 @@ internal sealed class IisMigrator
     private static SortedDictionary<string, string> ReadEnvironmentVariables(EnvironmentVariableTarget target)
     {
         var result = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables(target))
-            result[entry.Key?.ToString() ?? ""] = entry.Value?.ToString() ?? "";
+        // 直接读注册表原始值（不展开 %...%），与写回时的 REG_EXPAND_SZ 保持一致，便于逐字比对
+        var isMachine = target == EnvironmentVariableTarget.Machine;
+        var hive = isMachine ? Registry.LocalMachine : Registry.CurrentUser;
+        var subKeyPath = isMachine ? @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment" : "Environment";
+        using var key = hive.OpenSubKey(subKeyPath);
+        if (key is null) return result;
+
+        foreach (var name in key.GetValueNames())
+        {
+            var value = key.GetValue(name, "", RegistryValueOptions.DoNotExpandEnvironmentNames)?.ToString() ?? "";
+            result[name] = value;
+        }
         return result;
+    }
+
+    /// <summary>
+    /// 读取备份目录下 env.txt 中的环境变量，并与本机当前值对比，供「环境变量」页列出选择。
+    /// </summary>
+    public static IReadOnlyList<EnvironmentVariableEntry> LoadEnvironmentVariableEntries(string backupDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(backupDirectory))
+            throw new InvalidOperationException("请先选择备份目录。");
+
+        var envFile = Path.Combine(Path.GetFullPath(backupDirectory), "env.txt");
+        if (!File.Exists(envFile))
+            throw new InvalidOperationException("备份目录中找不到 env.txt：" + envFile);
+
+        var machine = ReadEnvironmentVariables(EnvironmentVariableTarget.Machine);
+        var user = ReadEnvironmentVariables(EnvironmentVariableTarget.User);
+        var parsed = ParseEnvironmentVariablesFile(envFile);
+
+        // 同名变量若在文件中出现多次，以最后一次为准，并保持首次出现的顺序
+        var seen = new HashSet<(EnvironmentVariableTarget, string)>();
+        var deduped = new List<(EnvironmentVariableTarget Target, string Name, string Value)>();
+        for (var i = parsed.Count - 1; i >= 0; i--)
+        {
+            var item = parsed[i];
+            if (seen.Add((item.Target, item.Name.ToUpperInvariant())))
+                deduped.Add(item);
+        }
+        deduped.Reverse();
+
+        var result = new List<EnvironmentVariableEntry>(deduped.Count);
+        foreach (var item in deduped)
+        {
+            var current = item.Target == EnvironmentVariableTarget.Machine ? machine : user;
+            var exists = current.TryGetValue(item.Name, out var currentValue);
+            var status = !exists
+                ? "新增"
+                : string.Equals(currentValue, item.Value, StringComparison.Ordinal) ? "相同" : "更新";
+
+            result.Add(new EnvironmentVariableEntry(
+                item.Target == EnvironmentVariableTarget.Machine ? "系统变量" : "用户变量",
+                item.Target,
+                item.Name,
+                item.Value,
+                exists ? currentValue ?? "" : "",
+                status));
+        }
+        return result;
+    }
+
+    private static List<(EnvironmentVariableTarget Target, string Name, string Value)> ParseEnvironmentVariablesFile(string path)
+    {
+        var list = new List<(EnvironmentVariableTarget, string, string)>();
+        EnvironmentVariableTarget? current = null;
+        foreach (var rawLine in File.ReadLines(path))
+        {
+            var line = rawLine.TrimEnd('\r');
+            var trimmed = line.Trim();
+            if (trimmed.Length == 0 || trimmed.StartsWith('#')) continue;
+
+            if (trimmed.StartsWith('[') && trimmed.EndsWith(']'))
+            {
+                var section = trimmed[1..^1];
+                current = section.Contains("系统", StringComparison.Ordinal) ? EnvironmentVariableTarget.Machine
+                    : section.Contains("用户", StringComparison.Ordinal) ? EnvironmentVariableTarget.User
+                    : null;
+                continue;
+            }
+
+            if (current is null) continue;
+            var index = line.IndexOf('=');
+            if (index <= 0) continue;
+
+            var name = line[..index].Trim();
+            if (name.Length == 0) continue;
+            list.Add((current.Value, name, line[(index + 1)..]));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// 只写入选中的环境变量（新增或覆盖），不删除本机其他变量；写入后广播 WM_SETTINGCHANGE。
+    /// </summary>
+    public void RestoreEnvironmentVariables(IEnumerable<EnvironmentVariableEntry> entries)
+    {
+        var list = entries.ToList();
+        if (list.Count == 0)
+        {
+            Report("没有选中要恢复的环境变量。", MigrationLogLevel.Warning);
+            return;
+        }
+
+        var added = 0;
+        var updated = 0;
+        var skipped = 0;
+
+        foreach (var entry in list)
+        {
+            var isMachine = entry.Target == EnvironmentVariableTarget.Machine;
+            var subKeyPath = isMachine ? @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment" : "Environment";
+
+            try
+            {
+                using var baseKey = isMachine ? Registry.LocalMachine : Registry.CurrentUser;
+                using var key = baseKey.OpenSubKey(subKeyPath, writable: true)
+                    ?? throw new InvalidOperationException("无法打开环境变量注册表项：" + subKeyPath);
+
+                var exists = key.GetValueNames().Contains(entry.Name, StringComparer.OrdinalIgnoreCase);
+                var current = key.GetValue(entry.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames)?.ToString() ?? "";
+                if (exists && string.Equals(current, entry.BackupValue, StringComparison.Ordinal))
+                {
+                    skipped++;
+                    Report($"环境变量值相同，跳过：{entry.Scope} / {entry.Name}", MigrationLogLevel.Info);
+                    continue;
+                }
+
+                // 含 %...% 的值按 REG_EXPAND_SZ 写回，避免 Path 之类的引用被当成字面量
+                var kind = entry.BackupValue.Contains('%') ? RegistryValueKind.ExpandString : RegistryValueKind.String;
+                key.SetValue(entry.Name, entry.BackupValue, kind);
+
+                if (exists)
+                {
+                    updated++;
+                    Report($"已更新环境变量：{entry.Scope} / {entry.Name}", MigrationLogLevel.Success);
+                }
+                else
+                {
+                    added++;
+                    Report($"已新增环境变量：{entry.Scope} / {entry.Name}", MigrationLogLevel.Success);
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException or InvalidOperationException)
+            {
+                Report($"写入环境变量失败：{entry.Scope} / {entry.Name}：{ex.Message}", MigrationLogLevel.Warning);
+            }
+        }
+
+        BroadcastEnvironmentChange();
+        Report($"环境变量恢复完成：新增 {added} 个、更新 {updated} 个、值相同跳过 {skipped} 个；新开的程序生效。",
+            MigrationLogLevel.Success);
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr SendMessageTimeout(
+        IntPtr hWnd, uint msg, UIntPtr wParam, string lParam, uint flags, uint timeout, out UIntPtr result);
+
+    private static void BroadcastEnvironmentChange()
+    {
+        const uint WM_SETTINGCHANGE = 0x001A;
+        const uint SMTO_ABORTIFHUNG = 0x0002;
+        try
+        {
+            // 通知资源管理器等已运行进程刷新环境变量，新启动的程序可直接读到新值
+            SendMessageTimeout(new IntPtr(0xFFFF), WM_SETTINGCHANGE, UIntPtr.Zero, "Environment",
+                SMTO_ABORTIFHUNG, 5000, out _);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            // 广播失败不影响已写入注册表的结果
+        }
     }
 
     private void ApplyPhysicalPathMappings(Manifest manifest, IReadOnlyList<PathMapping> mappings)

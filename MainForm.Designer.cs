@@ -97,6 +97,24 @@ partial class MainForm
         cleanupDeleteButton = new Button();
         cleanupSelectAllButton = new Button();
         cleanupRefreshButton = new Button();
+        envTabPage = new TabPage();
+        envLayout = new TableLayoutPanel();
+        envTopGroup = new GroupBox();
+        envTopLayout = new TableLayoutPanel();
+        envDirLabel = new Label();
+        envDirTextBox = new TextBox();
+        envBrowseButton = new Button();
+        envLoadButton = new Button();
+        envActionPanel = new Panel();
+        envSelectAllButton = new Button();
+        envRestoreButton = new Button();
+        envDataGridView = new DataGridView();
+        envScopeColumn = new DataGridViewTextBoxColumn();
+        envNameColumn = new DataGridViewTextBoxColumn();
+        envBackupValueColumn = new DataGridViewTextBoxColumn();
+        envCurrentValueColumn = new DataGridViewTextBoxColumn();
+        envStatusColumn = new DataGridViewTextBoxColumn();
+        envHintLabel = new Label();
         helpTabPage = new TabPage();
         helpTextBox = new TextBox();
         progressPanel = new Panel();
@@ -131,6 +149,12 @@ partial class MainForm
         cleanupLayout.SuspendLayout();
         ((System.ComponentModel.ISupportInitialize)cleanupDataGridView).BeginInit();
         cleanupButtonPanel.SuspendLayout();
+        envTabPage.SuspendLayout();
+        envLayout.SuspendLayout();
+        envTopGroup.SuspendLayout();
+        envTopLayout.SuspendLayout();
+        envActionPanel.SuspendLayout();
+        ((System.ComponentModel.ISupportInitialize)envDataGridView).BeginInit();
         helpTabPage.SuspendLayout();
         progressPanel.SuspendLayout();
         progressLayout.SuspendLayout();
@@ -179,6 +203,7 @@ partial class MainForm
         // 
         mainTabControl.Controls.Add(backupTabPage);
         mainTabControl.Controls.Add(restoreTabPage);
+        mainTabControl.Controls.Add(envTabPage);
         mainTabControl.Controls.Add(helpTabPage);
         mainTabControl.Dock = DockStyle.Fill;
         mainTabControl.Location = new Point(0, 54);
@@ -988,6 +1013,218 @@ partial class MainForm
         cleanupRefreshButton.UseVisualStyleBackColor = true;
         cleanupRefreshButton.Click += CleanupRefreshButton_Click;
         // 
+        // envTabPage
+        // 
+        envTabPage.Controls.Add(envLayout);
+        envTabPage.Location = new Point(4, 33);
+        envTabPage.Margin = new Padding(5, 4, 5, 4);
+        envTabPage.Name = "envTabPage";
+        envTabPage.Padding = new Padding(13, 11, 13, 11);
+        envTabPage.Size = new Size(1527, 736);
+        envTabPage.TabIndex = 2;
+        envTabPage.Text = "环境变量";
+        envTabPage.UseVisualStyleBackColor = true;
+        // 
+        // envLayout
+        // 
+        envLayout.ColumnCount = 1;
+        envLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        envLayout.Controls.Add(envTopGroup, 0, 0);
+        envLayout.Controls.Add(envActionPanel, 0, 1);
+        envLayout.Controls.Add(envDataGridView, 0, 2);
+        envLayout.Controls.Add(envHintLabel, 0, 3);
+        envLayout.Dock = DockStyle.Fill;
+        envLayout.Location = new Point(13, 11);
+        envLayout.Margin = new Padding(0);
+        envLayout.Name = "envLayout";
+        envLayout.RowCount = 4;
+        envLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 126F));
+        envLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 62F));
+        envLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        envLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 37F));
+        envLayout.Size = new Size(1501, 714);
+        envLayout.TabIndex = 0;
+        // 
+        // envTopGroup
+        // 
+        envTopGroup.Controls.Add(envTopLayout);
+        envTopGroup.Dock = DockStyle.Fill;
+        envTopGroup.Location = new Point(5, 4);
+        envTopGroup.Margin = new Padding(5, 4, 5, 4);
+        envTopGroup.Name = "envTopGroup";
+        envTopGroup.Padding = new Padding(5, 4, 5, 4);
+        envTopGroup.Size = new Size(1491, 118);
+        envTopGroup.TabIndex = 0;
+        envTopGroup.TabStop = false;
+        envTopGroup.Text = "从备份目录的 env.txt 读取环境变量";
+        // 
+        // envTopLayout
+        // 
+        envTopLayout.ColumnCount = 3;
+        envTopLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 163F));
+        envTopLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        envTopLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 151F));
+        envTopLayout.Controls.Add(envDirLabel, 0, 0);
+        envTopLayout.Controls.Add(envDirTextBox, 1, 0);
+        envTopLayout.Controls.Add(envBrowseButton, 2, 0);
+        envTopLayout.Controls.Add(envLoadButton, 2, 1);
+        envTopLayout.Dock = DockStyle.Fill;
+        envTopLayout.Location = new Point(5, 27);
+        envTopLayout.Margin = new Padding(5, 4, 5, 4);
+        envTopLayout.Name = "envTopLayout";
+        envTopLayout.RowCount = 2;
+        envTopLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+        envTopLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+        envTopLayout.Size = new Size(1481, 87);
+        envTopLayout.TabIndex = 0;
+        // 
+        // envDirLabel
+        // 
+        envDirLabel.AutoSize = true;
+        envDirLabel.Dock = DockStyle.Fill;
+        envDirLabel.Location = new Point(5, 0);
+        envDirLabel.Margin = new Padding(5, 0, 5, 0);
+        envDirLabel.Name = "envDirLabel";
+        envDirLabel.Size = new Size(153, 43);
+        envDirLabel.TabIndex = 0;
+        envDirLabel.Text = "备份目录：";
+        envDirLabel.TextAlign = ContentAlignment.MiddleRight;
+        // 
+        // envDirTextBox
+        // 
+        envDirTextBox.Dock = DockStyle.Fill;
+        envDirTextBox.Location = new Point(168, 4);
+        envDirTextBox.Margin = new Padding(5, 4, 5, 4);
+        envDirTextBox.Name = "envDirTextBox";
+        envDirTextBox.Size = new Size(1157, 27);
+        envDirTextBox.TabIndex = 1;
+        // 
+        // envBrowseButton
+        // 
+        envBrowseButton.Dock = DockStyle.Fill;
+        envBrowseButton.Location = new Point(1335, 4);
+        envBrowseButton.Margin = new Padding(5, 4, 5, 4);
+        envBrowseButton.Name = "envBrowseButton";
+        envBrowseButton.Size = new Size(141, 35);
+        envBrowseButton.TabIndex = 2;
+        envBrowseButton.Text = "浏览…";
+        envBrowseButton.UseVisualStyleBackColor = true;
+        envBrowseButton.Click += EnvBrowseButton_Click;
+        // 
+        // envLoadButton
+        // 
+        envLoadButton.Dock = DockStyle.Fill;
+        envLoadButton.Location = new Point(1335, 47);
+        envLoadButton.Margin = new Padding(5, 4, 5, 4);
+        envLoadButton.Name = "envLoadButton";
+        envLoadButton.Size = new Size(141, 36);
+        envLoadButton.TabIndex = 3;
+        envLoadButton.Text = "读取列表";
+        envLoadButton.UseVisualStyleBackColor = true;
+        envLoadButton.Click += EnvLoadButton_Click;
+        // 
+        // envActionPanel
+        // 
+        envActionPanel.Controls.Add(envSelectAllButton);
+        envActionPanel.Controls.Add(envRestoreButton);
+        envActionPanel.Dock = DockStyle.Fill;
+        envActionPanel.Location = new Point(5, 130);
+        envActionPanel.Margin = new Padding(5, 4, 5, 4);
+        envActionPanel.Name = "envActionPanel";
+        envActionPanel.Size = new Size(1491, 54);
+        envActionPanel.TabIndex = 1;
+        // 
+        // envSelectAllButton
+        // 
+        envSelectAllButton.Location = new Point(0, 6);
+        envSelectAllButton.Margin = new Padding(5, 4, 5, 4);
+        envSelectAllButton.Name = "envSelectAllButton";
+        envSelectAllButton.Size = new Size(151, 40);
+        envSelectAllButton.TabIndex = 0;
+        envSelectAllButton.Text = "全选";
+        envSelectAllButton.UseVisualStyleBackColor = true;
+        envSelectAllButton.Click += EnvSelectAllButton_Click;
+        // 
+        // envRestoreButton
+        // 
+        envRestoreButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        envRestoreButton.Location = new Point(1321, 6);
+        envRestoreButton.Margin = new Padding(5, 4, 5, 4);
+        envRestoreButton.Name = "envRestoreButton";
+        envRestoreButton.Size = new Size(170, 40);
+        envRestoreButton.TabIndex = 1;
+        envRestoreButton.Text = "恢复选中项";
+        envRestoreButton.UseVisualStyleBackColor = true;
+        envRestoreButton.Click += EnvRestoreButton_Click;
+        // 
+        // envDataGridView
+        // 
+        envDataGridView.AllowUserToAddRows = false;
+        envDataGridView.AllowUserToDeleteRows = false;
+        envDataGridView.Columns.AddRange(new DataGridViewColumn[] {
+            envScopeColumn,
+            envNameColumn,
+            envBackupValueColumn,
+            envCurrentValueColumn,
+            envStatusColumn});
+        envDataGridView.Dock = DockStyle.Fill;
+        envDataGridView.Location = new Point(5, 192);
+        envDataGridView.Margin = new Padding(5, 4, 5, 4);
+        envDataGridView.MultiSelect = true;
+        envDataGridView.Name = "envDataGridView";
+        envDataGridView.ReadOnly = true;
+        envDataGridView.RowHeadersVisible = false;
+        envDataGridView.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        envDataGridView.Size = new Size(1491, 444);
+        envDataGridView.TabIndex = 2;
+        // 
+        // envScopeColumn
+        // 
+        envScopeColumn.HeaderText = "范围";
+        envScopeColumn.Name = "envScopeColumn";
+        envScopeColumn.ReadOnly = true;
+        envScopeColumn.Width = 130;
+        // 
+        // envNameColumn
+        // 
+        envNameColumn.HeaderText = "变量名";
+        envNameColumn.Name = "envNameColumn";
+        envNameColumn.ReadOnly = true;
+        envNameColumn.Width = 340;
+        // 
+        // envBackupValueColumn
+        // 
+        envBackupValueColumn.HeaderText = "备份值";
+        envBackupValueColumn.Name = "envBackupValueColumn";
+        envBackupValueColumn.ReadOnly = true;
+        envBackupValueColumn.Width = 440;
+        // 
+        // envCurrentValueColumn
+        // 
+        envCurrentValueColumn.HeaderText = "本机当前值";
+        envCurrentValueColumn.Name = "envCurrentValueColumn";
+        envCurrentValueColumn.ReadOnly = true;
+        envCurrentValueColumn.Width = 440;
+        // 
+        // envStatusColumn
+        // 
+        envStatusColumn.HeaderText = "状态";
+        envStatusColumn.Name = "envStatusColumn";
+        envStatusColumn.ReadOnly = true;
+        envStatusColumn.Width = 120;
+        // 
+        // envHintLabel
+        // 
+        envHintLabel.AutoSize = true;
+        envHintLabel.Dock = DockStyle.Fill;
+        envHintLabel.Location = new Point(5, 677);
+        envHintLabel.Margin = new Padding(5, 0, 5, 0);
+        envHintLabel.Name = "envHintLabel";
+        envHintLabel.Size = new Size(1491, 37);
+        envHintLabel.TabIndex = 3;
+        envHintLabel.Text = "提示：只恢复选中的环境变量，不覆盖也不删除未选中的变量；写入系统变量需要管理员权限，恢复后新开的程序生效。";
+        envHintLabel.TextAlign = ContentAlignment.MiddleLeft;
+        // 
         // helpTabPage
         // 
         helpTabPage.Controls.Add(helpTextBox);
@@ -996,7 +1233,7 @@ partial class MainForm
         helpTabPage.Name = "helpTabPage";
         helpTabPage.Padding = new Padding(13, 11, 13, 11);
         helpTabPage.Size = new Size(1527, 736);
-        helpTabPage.TabIndex = 2;
+        helpTabPage.TabIndex = 3;
         helpTabPage.Text = "使用说明";
         helpTabPage.UseVisualStyleBackColor = true;
         // 
@@ -1162,6 +1399,15 @@ partial class MainForm
         cleanupLayout.ResumeLayout(false);
         ((System.ComponentModel.ISupportInitialize)cleanupDataGridView).EndInit();
         cleanupButtonPanel.ResumeLayout(false);
+        envTabPage.ResumeLayout(false);
+        envLayout.ResumeLayout(false);
+        envLayout.PerformLayout();
+        envTopGroup.ResumeLayout(false);
+        envTopGroup.PerformLayout();
+        envTopLayout.ResumeLayout(false);
+        envTopLayout.PerformLayout();
+        envActionPanel.ResumeLayout(false);
+        ((System.ComponentModel.ISupportInitialize)envDataGridView).EndInit();
         helpTabPage.ResumeLayout(false);
         helpTabPage.PerformLayout();
         progressPanel.ResumeLayout(false);
@@ -1235,6 +1481,24 @@ partial class MainForm
     private System.Windows.Forms.Button cleanupSelectAllButton;
     private System.Windows.Forms.Button cleanupRefreshButton;
     private System.Windows.Forms.Button cleanupDeleteButton;
+    private System.Windows.Forms.TabPage envTabPage;
+    private System.Windows.Forms.TableLayoutPanel envLayout;
+    private System.Windows.Forms.GroupBox envTopGroup;
+    private System.Windows.Forms.TableLayoutPanel envTopLayout;
+    private System.Windows.Forms.Label envDirLabel;
+    private System.Windows.Forms.TextBox envDirTextBox;
+    private System.Windows.Forms.Button envBrowseButton;
+    private System.Windows.Forms.Button envLoadButton;
+    private System.Windows.Forms.Panel envActionPanel;
+    private System.Windows.Forms.Button envSelectAllButton;
+    private System.Windows.Forms.Button envRestoreButton;
+    private System.Windows.Forms.DataGridView envDataGridView;
+    private System.Windows.Forms.DataGridViewTextBoxColumn envScopeColumn;
+    private System.Windows.Forms.DataGridViewTextBoxColumn envNameColumn;
+    private System.Windows.Forms.DataGridViewTextBoxColumn envBackupValueColumn;
+    private System.Windows.Forms.DataGridViewTextBoxColumn envCurrentValueColumn;
+    private System.Windows.Forms.DataGridViewTextBoxColumn envStatusColumn;
+    private System.Windows.Forms.Label envHintLabel;
     private System.Windows.Forms.TabPage helpTabPage;
     private System.Windows.Forms.TextBox helpTextBox;
     private System.Windows.Forms.Panel progressPanel;

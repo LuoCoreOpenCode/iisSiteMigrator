@@ -8,6 +8,7 @@ public partial class MainForm : Form
 {
     private readonly IProgress<MigrationEvent> _progress;
     private readonly List<PathMapping> _pathMappings = [];
+    private readonly List<EnvironmentVariableEntry> _envEntries = [];
     private CancellationTokenSource? _cts;
     private bool _isRunning;
 
@@ -34,6 +35,11 @@ public partial class MainForm : Form
         LoadSettings();
         RefreshSites();
         RefreshCleanupList();
+        if (!string.IsNullOrWhiteSpace(envDirTextBox.Text) &&
+            File.Exists(Path.Combine(envDirTextBox.Text, "env.txt")))
+        {
+            LoadEnvironmentVariableList();
+        }
         Log("程序已启动。备份前请确认以管理员身份运行，并妥善保管 PFX 密码。");
     }
 
@@ -177,6 +183,94 @@ public partial class MainForm : Form
         catch (Exception ex)
         {
             Log("读取清理列表失败：" + ex.Message, MigrationLogLevel.Warning);
+        }
+    }
+
+    private void EnvBrowseButton_Click(object? sender, EventArgs e)
+    {
+        ChooseDirectory(envDirTextBox);
+    }
+
+    private void EnvLoadButton_Click(object? sender, EventArgs e)
+    {
+        LoadEnvironmentVariableList();
+    }
+
+    private void EnvSelectAllButton_Click(object? sender, EventArgs e)
+    {
+        envDataGridView.SelectAll();
+    }
+
+    private void LoadEnvironmentVariableList()
+    {
+        var dir = envDirTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(dir))
+        {
+            MessageBox.Show("请先选择备份目录（备份目录中应包含 env.txt）。", "输入校验",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            envDirTextBox.Focus();
+            return;
+        }
+
+        envDataGridView.Rows.Clear();
+        _envEntries.Clear();
+        try
+        {
+            var entries = IisMigrator.LoadEnvironmentVariableEntries(dir);
+            _envEntries.AddRange(entries);
+            foreach (var item in entries)
+                envDataGridView.Rows.Add(item.Scope, item.Name, item.BackupValue, item.CurrentValue, item.Status);
+
+            var changed = entries.Count(x => x.Status != "相同");
+            Log($"已读取 {entries.Count} 个环境变量（来自 {Path.Combine(dir, "env.txt")}），其中 {changed} 个与本机不同。");
+        }
+        catch (Exception ex)
+        {
+            Log("读取环境变量失败：" + ex.Message, MigrationLogLevel.Warning);
+            MessageBox.Show("读取环境变量失败：" + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private void EnvRestoreButton_Click(object? sender, EventArgs e)
+    {
+        if (_isRunning) return;
+        if (!IisMigrator.IsAdministrator())
+        {
+            MessageBox.Show("请以管理员身份运行本程序。", "权限不足", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        var selected = envDataGridView.SelectedRows
+            .Cast<DataGridViewRow>()
+            .Where(r => !r.IsNewRow && r.Index >= 0 && r.Index < _envEntries.Count)
+            .Select(r => _envEntries[r.Index])
+            .ToList();
+
+        if (selected.Count == 0)
+        {
+            MessageBox.Show("请先在列表中点选要恢复的环境变量（可按 Ctrl+A 全选）。", "未选择项目",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var preview = string.Join("\n", selected.Take(10).Select(x => $"[{x.Scope}] {x.Name}"));
+        if (selected.Count > 10) preview += $"\n…… 共 {selected.Count} 项";
+        var confirm = MessageBox.Show(
+            $"确认把以下 {selected.Count} 个环境变量写回本机吗？\n\n{preview}\n\n" +
+            "只新增或覆盖选中的变量，不删除本机其他环境变量；写入系统变量需要管理员权限，恢复后新开的程序生效。",
+            "恢复环境变量确认", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        if (confirm != DialogResult.Yes) return;
+
+        try
+        {
+            new IisMigrator(_progress).RestoreEnvironmentVariables(selected);
+            LoadEnvironmentVariableList();
+            MessageBox.Show("环境变量恢复完成，详情见日志。", "完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            Log("恢复环境变量失败：" + ex.Message, MigrationLogLevel.Error);
+            MessageBox.Show("恢复环境变量失败：" + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -504,6 +598,7 @@ public partial class MainForm : Form
 
             backupDirTextBox.Text = settings.BackupDirectory;
             restoreDirTextBox.Text = settings.RestoreDirectory;
+            envDirTextBox.Text = string.IsNullOrEmpty(settings.EnvDirectory) ? settings.RestoreDirectory : settings.EnvDirectory;
             backupConfigCheckBox.Checked = settings.BackupConfig;
             backupCertsCheckBox.Checked = settings.BackupCertificates;
             backupFilesCheckBox.Checked = settings.BackupSiteFiles;
@@ -532,6 +627,7 @@ public partial class MainForm : Form
                 SettingsVersion = 2,
                 BackupDirectory = backupDirTextBox.Text.Trim(),
                 RestoreDirectory = restoreDirTextBox.Text.Trim(),
+                EnvDirectory = envDirTextBox.Text.Trim(),
                 BackupConfig = backupConfigCheckBox.Checked,
                 BackupCertificates = backupCertsCheckBox.Checked,
                 BackupSiteFiles = backupFilesCheckBox.Checked,
