@@ -216,6 +216,7 @@ internal sealed class IisMigrator
 
         using var sm = new ServerManager();
         var sites = sm.Sites.ToList();
+        var notedCustomIdentityPools = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         Report($"检测到 {sites.Count} 个 IIS 站点。", MigrationLogLevel.Info, 30);
 
         for (var i = 0; i < sites.Count; i++)
@@ -226,6 +227,10 @@ internal sealed class IisMigrator
             var rootVd = rootApp?.VirtualDirectories["/"];
             var appPoolName = rootApp?.ApplicationPoolName ?? "";
             var appPool = string.IsNullOrEmpty(appPoolName) ? null : sm.ApplicationPools[appPoolName];
+            var identityType = appPool?.ProcessModel.IdentityType ?? ProcessModelIdentityType.ApplicationPoolIdentity;
+            var appPoolUserName = identityType == ProcessModelIdentityType.SpecificUser
+                ? appPool?.ProcessModel.UserName ?? ""
+                : "";
 
             var siteM = new SiteManifest
             {
@@ -233,8 +238,23 @@ internal sealed class IisMigrator
                 PhysicalPath = rootVd?.PhysicalPath ?? "",
                 AppPoolName = appPoolName,
                 ManagedRuntimeVersion = appPool?.ManagedRuntimeVersion ?? "",
-                ManagedPipelineMode = appPool?.ManagedPipelineMode.ToString() ?? ""
+                ManagedPipelineMode = appPool?.ManagedPipelineMode.ToString() ?? "",
+                Enable32BitAppOnWin64 = appPool?.Enable32BitAppOnWin64 ?? false,
+                StartMode = appPool?.StartMode.ToString() ?? "",
+                LoadUserProfile = appPool?.ProcessModel.LoadUserProfile ?? true,
+                QueueLength = appPool?.QueueLength ?? 0,
+                IdentityType = appPool is null ? "" : identityType.ToString(),
+                AppPoolUserName = appPoolUserName,
+                AutoStart = appPool?.AutoStart ?? true
             };
+
+            if (identityType == ProcessModelIdentityType.SpecificUser &&
+                !string.IsNullOrEmpty(appPoolUserName) &&
+                notedCustomIdentityPools.Add(appPoolName))
+            {
+                Report($"提示：应用池 {appPoolName} 使用自定义标识 {appPoolUserName}，清单只记录用户名、不保存密码；恢复后需在 IIS 管理器中重新输入密码，否则应用池无法启动（站点会 503）。",
+                    MigrationLogLevel.Warning);
+            }
 
             foreach (var b in site.Bindings)
             {
@@ -588,7 +608,41 @@ internal sealed class IisMigrator
                 else if (!string.IsNullOrEmpty(siteM.ManagedPipelineMode))
                     Report($"应用程序池 {poolName} 的管道模式“{siteM.ManagedPipelineMode}”无法识别，使用默认 Integrated。",
                         MigrationLogLevel.Warning);
-                Report($"已创建应用程序池：{poolName}（.NET 版本：{pool.ManagedRuntimeVersion}，管道模式：{pool.ManagedPipelineMode}）",
+
+                // 还原应用池关键配置，避免新建池用默认值导致站点启动失败（503）
+                pool.Enable32BitAppOnWin64 = siteM.Enable32BitAppOnWin64;
+                pool.AutoStart = siteM.AutoStart;
+                if (siteM.QueueLength > 0)
+                    pool.QueueLength = siteM.QueueLength;
+                if (Enum.TryParse<StartMode>(siteM.StartMode, true, out var startMode))
+                    pool.StartMode = startMode;
+                pool.ProcessModel.LoadUserProfile = siteM.LoadUserProfile;
+
+                if (Enum.TryParse<ProcessModelIdentityType>(siteM.IdentityType, true, out var identityType))
+                {
+                    if (identityType == ProcessModelIdentityType.SpecificUser)
+                    {
+                        if (!string.IsNullOrWhiteSpace(siteM.AppPoolUserName))
+                        {
+                            // 密码不写入清单，只能先填用户名，由用户恢复后在 IIS 管理器中补密码
+                            pool.ProcessModel.IdentityType = ProcessModelIdentityType.SpecificUser;
+                            pool.ProcessModel.UserName = siteM.AppPoolUserName;
+                            Report($"应用程序池 {poolName} 原使用自定义账号 {siteM.AppPoolUserName}：备份不保存密码，请恢复后在 IIS 管理器中为该池重新输入密码，否则应用池无法启动（站点会 503）。",
+                                MigrationLogLevel.Warning);
+                        }
+                        else
+                        {
+                            Report($"应用程序池 {poolName} 原为自定义账号标识但清单未记录用户名，已改用 ApplicationPoolIdentity，请手工核对标识。",
+                                MigrationLogLevel.Warning);
+                        }
+                    }
+                    else
+                    {
+                        pool.ProcessModel.IdentityType = identityType;
+                    }
+                }
+
+                Report($"已创建应用程序池：{poolName}（.NET 版本：{pool.ManagedRuntimeVersion}，管道模式：{pool.ManagedPipelineMode}，32 位：{pool.Enable32BitAppOnWin64}，启动模式：{pool.StartMode}，标识：{pool.ProcessModel.IdentityType}）",
                     MigrationLogLevel.Info);
             }
 

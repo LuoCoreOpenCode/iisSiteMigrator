@@ -20,6 +20,20 @@ internal sealed class SiteManifest
     public string ManagedRuntimeVersion { get; set; } = "";
     /// <summary>应用程序池托管管道模式（Integrated / Classic）。</summary>
     public string ManagedPipelineMode { get; set; } = "";
+    /// <summary>应用程序池是否启用 32 位应用程序。</summary>
+    public bool Enable32BitAppOnWin64 { get; set; }
+    /// <summary>应用程序池启动模式（OnDemand / AlwaysRunning）。</summary>
+    public string StartMode { get; set; } = "";
+    /// <summary>应用程序池是否加载用户配置文件。</summary>
+    public bool LoadUserProfile { get; set; } = true;
+    /// <summary>应用程序池队列长度；0 表示旧版清单未记录，恢复时保持 IIS 默认值。</summary>
+    public long QueueLength { get; set; }
+    /// <summary>应用程序池标识类型（ApplicationPoolIdentity / LocalSystem / LocalService / NetworkService / SpecificUser）。</summary>
+    public string IdentityType { get; set; } = "";
+    /// <summary>标识为 SpecificUser 时记录的用户名；密码绝不写入清单，恢复后需在 IIS 管理器中重新输入。</summary>
+    public string AppPoolUserName { get; set; } = "";
+    /// <summary>应用程序池是否随 IIS 自动启动。</summary>
+    public bool AutoStart { get; set; } = true;
     public List<BindingManifest> Bindings { get; set; } = [];
 }
 
