@@ -1,6 +1,9 @@
+using System.Collections;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Web.Administration;
 
@@ -12,6 +15,7 @@ namespace IisSiteMigrator;
 internal sealed class IisMigrator
 {
     private readonly IProgress<MigrationEvent> _reporter;
+    private int _skippedFileCount;
 
     public IisMigrator(IProgress<MigrationEvent> reporter)
     {
@@ -120,6 +124,8 @@ internal sealed class IisMigrator
         EnsureIisInstalled();
         var list = items.ToList();
         using var sm = new ServerManager();
+        var removedSites = 0;
+        var removedPools = 0;
 
         // 先删站点再删应用程序池，避免应用池仍被站点引用导致删除失败
         foreach (var item in list.Where(x => x.Kind == "站点"))
@@ -131,6 +137,7 @@ internal sealed class IisMigrator
                 continue;
             }
             sm.Sites.Remove(site);
+            removedSites++;
             Report($"已删除站点：{item.Name}（网站文件未删除：{item.Detail}）", MigrationLogLevel.Success);
         }
 
@@ -148,11 +155,14 @@ internal sealed class IisMigrator
                 continue;
             }
             sm.ApplicationPools.Remove(pool);
+            removedPools++;
             Report($"已删除应用程序池：{item.Name}", MigrationLogLevel.Success);
         }
 
-        sm.CommitChanges();
-        Report($"清理完成：共处理 {list.Count} 项，请按需执行 iisreset 使更改生效。", MigrationLogLevel.Success);
+        if (removedSites + removedPools > 0)
+            sm.CommitChanges();
+        Report($"清理完成：删除站点 {removedSites} 个、应用程序池 {removedPools} 个，请按需执行 iisreset 使更改生效。",
+            MigrationLogLevel.Success);
     }
 
     /// <summary>
@@ -173,6 +183,7 @@ internal sealed class IisMigrator
         ValidateBackupDirectoryForClean(outDir);
         Directory.CreateDirectory(outDir);
         Report($"备份目标目录：{outDir}", MigrationLogLevel.Info, 5);
+        _skippedFileCount = 0;
         await ClearBackupDirectoryAsync(outDir, ct);
 
         var backupName = "IISMig_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
@@ -190,6 +201,8 @@ internal sealed class IisMigrator
             var src = Path.Combine(InetsrvPath, "backup", backupName);
             var dst = Path.Combine(outDir, "configBackup");
             await CopyDirectoryAsync(src, dst, ct);
+            // 系统盘 inetsrv\backup 下的临时副本已无用，删掉避免越积越多
+            TryRemoveSystemBackup(backupName);
             Report("IIS 配置备份完成（applicationHost.config / administration.config 等）。", MigrationLogLevel.Success, 25);
         }
 
@@ -209,12 +222,16 @@ internal sealed class IisMigrator
             var site = sites[i];
             var rootApp = site.Applications["/"];
             var rootVd = rootApp?.VirtualDirectories["/"];
+            var appPoolName = rootApp?.ApplicationPoolName ?? "";
+            var appPool = string.IsNullOrEmpty(appPoolName) ? null : sm.ApplicationPools[appPoolName];
 
             var siteM = new SiteManifest
             {
                 Name = site.Name,
                 PhysicalPath = rootVd?.PhysicalPath ?? "",
-                AppPoolName = rootApp?.ApplicationPoolName ?? ""
+                AppPoolName = appPoolName,
+                ManagedRuntimeVersion = appPool?.ManagedRuntimeVersion ?? "",
+                ManagedPipelineMode = appPool?.ManagedPipelineMode.ToString() ?? ""
             };
 
             foreach (var b in site.Bindings)
@@ -229,7 +246,8 @@ internal sealed class IisMigrator
                 {
                     Protocol = b.Protocol,
                     BindingInformation = b.BindingInformation,
-                    CertificateThumbprint = thumb
+                    CertificateThumbprint = thumb,
+                    SslFlags = (int)b.SslFlags
                 });
 
                 if (options.BackupCertificates && !string.IsNullOrEmpty(thumb) && exported.Add(thumb))
@@ -259,6 +277,8 @@ internal sealed class IisMigrator
             Report($"已处理站点：{site.Name}", MigrationLogLevel.Info, percent);
         }
 
+        await WriteEnvironmentVariablesAsync(outDir, ct);
+
         var manifestPath = Path.Combine(outDir, "manifest.json");
         await File.WriteAllTextAsync(
             manifestPath,
@@ -266,6 +286,8 @@ internal sealed class IisMigrator
             ct);
 
         Report($"清单已写入：{manifestPath}", MigrationLogLevel.Success, 100);
+        if (_skippedFileCount > 0)
+            Report($"本次备份共跳过 {_skippedFileCount} 个无法访问的文件，详见上方警告。", MigrationLogLevel.Warning);
         return manifest;
     }
 
@@ -288,10 +310,18 @@ internal sealed class IisMigrator
         }
 
         Directory.CreateDirectory(certDir);
-        var pfxBytes = cert.Export(X509ContentType.Pfx, password);
-        var pfxPath = Path.Combine(certDir, thumbprint + ".pfx");
-        File.WriteAllBytes(pfxPath, pfxBytes);
-        Report($"已导出证书：{cert.Subject}（{thumbprint}）", MigrationLogLevel.Success);
+        try
+        {
+            var pfxBytes = cert.Export(X509ContentType.Pfx, password);
+            var pfxPath = Path.Combine(certDir, thumbprint + ".pfx");
+            File.WriteAllBytes(pfxPath, pfxBytes);
+            Report($"已导出证书：{cert.Subject}（{thumbprint}）", MigrationLogLevel.Success);
+        }
+        catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException)
+        {
+            Report($"导出证书失败已跳过：{cert.Subject}（{thumbprint}）：{ex.Message}。" +
+                   "常见原因是私钥不可导出或由 TPM/HSM 托管，需单独处理该证书。", MigrationLogLevel.Warning);
+        }
     }
 
     /// <summary>
@@ -305,6 +335,7 @@ internal sealed class IisMigrator
             throw new InvalidOperationException("请先选择备份目录。");
         if (options.ImportCertificates && string.IsNullOrEmpty(options.CertificatePassword))
             throw new InvalidOperationException("导入证书时必须输入备份时的 PFX 密码（不允许使用空密码）。");
+        options.PathMappings ??= [];
 
         var inDir = Path.GetFullPath(options.BackupDirectory);
         var manifestPath = Path.Combine(inDir, "manifest.json");
@@ -313,9 +344,25 @@ internal sealed class IisMigrator
 
         var manifest = JsonSerializer.Deserialize<Manifest>(await File.ReadAllTextAsync(manifestPath, ct))
             ?? throw new InvalidOperationException("manifest.json 内容无效。");
+        if (manifest.Sites is null)
+            throw new InvalidOperationException("manifest.json 中缺少站点清单（Sites）。");
 
         Report($"准备还原备份：{manifest.BackupName}（源机器：{manifest.SourceMachine}，站点数：{manifest.Sites.Count}）",
             MigrationLogLevel.Info, 5);
+
+        _skippedFileCount = 0;
+
+        // 0. 先验证证书密码，避免覆盖 IIS 配置后才发现密码错误
+        var pfxFiles = Array.Empty<string>();
+        if (options.ImportCertificates)
+        {
+            var certDirForCheck = Path.Combine(inDir, "certs");
+            if (Directory.Exists(certDirForCheck))
+            {
+                pfxFiles = Directory.GetFiles(certDirForCheck, "*.pfx");
+                await ValidatePfxPasswordsAsync(pfxFiles, options.CertificatePassword, ct);
+            }
+        }
 
         // 1a. 手动勾选「全面还原 IIS 配置」时，整份覆盖 applicationHost.config（会替换现有站点）
         if (options.RestoreConfig)
@@ -328,6 +375,7 @@ internal sealed class IisMigrator
             await CopyDirectoryAsync(configSrc, backupDst, ct);
             Report($"正在执行 appcmd restore backup \"{manifest.BackupName}\"（将覆盖本机现有 IIS 配置）", MigrationLogLevel.Info, 15);
             await RunAppCmdAsync($"restore backup \"{manifest.BackupName}\"", ct);
+            TryRemoveSystemBackup(manifest.BackupName);
             Report("IIS 配置全面还原完成。", MigrationLogLevel.Success, 30);
         }
         else
@@ -338,12 +386,14 @@ internal sealed class IisMigrator
         // 2. 导入含私钥的 PFX 证书到 本地计算机\个人
         if (options.ImportCertificates)
         {
-            var certDir = Path.Combine(inDir, "certs");
-            if (Directory.Exists(certDir))
+            if (pfxFiles.Length == 0)
+            {
+                Report("备份目录中没有 certs 文件夹或 *.pfx 文件，跳过证书导入。", MigrationLogLevel.Warning);
+            }
+            else
             {
                 using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
                 store.Open(OpenFlags.ReadWrite);
-                var pfxFiles = Directory.GetFiles(certDir, "*.pfx");
                 for (var i = 0; i < pfxFiles.Length; i++)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -376,13 +426,10 @@ internal sealed class IisMigrator
                         30 + (int)((i + 1) * 20.0 / Math.Max(1, pfxFiles.Length)));
                 }
             }
-            else
-            {
-                Report("备份目录中没有 certs 文件夹，跳过证书导入。", MigrationLogLevel.Warning);
-            }
         }
 
         // 3. 全面还原模式应用路径映射；追加模式则按清单补登缺失站点
+        HashSet<string>? createdSites = null;
         if (options.RestoreConfig)
         {
             if (options.PathMappings.Count > 0)
@@ -390,7 +437,7 @@ internal sealed class IisMigrator
         }
         else
         {
-            AppendSitesFromManifest(manifest, options.PathMappings);
+            createdSites = AppendSitesFromManifest(manifest, options.PathMappings);
         }
 
         // 4. 还原站点物理文件
@@ -400,6 +447,13 @@ internal sealed class IisMigrator
             {
                 ct.ThrowIfCancellationRequested();
                 var siteM = manifest.Sites[i];
+                if (createdSites is not null && !createdSites.Contains(siteM.Name))
+                {
+                    // 追加模式下本机已有同名站点：保留其现有文件，不用备份里的旧文件覆盖
+                    Report($"站点已存在，跳过文件还原以保留原有文件：{siteM.Name}", MigrationLogLevel.Warning);
+                    continue;
+                }
+
                 var siteSrc = Path.Combine(inDir, "sites", SanitizeFileName(siteM.Name));
                 var targetPath = ApplyPathMapping(siteM.PhysicalPath, options.PathMappings);
 
@@ -433,6 +487,13 @@ internal sealed class IisMigrator
             foreach (var siteM in manifest.Sites)
             {
                 ct.ThrowIfCancellationRequested();
+                if (createdSites is not null && !createdSites.Contains(siteM.Name))
+                {
+                    // 追加模式下保留已有站点的原配置（含其证书绑定），不做改动
+                    Report($"站点已存在，保留原配置，跳过证书重绑：{siteM.Name}", MigrationLogLevel.Warning);
+                    continue;
+                }
+
                 var site = sm.Sites[siteM.Name];
                 if (site is null)
                 {
@@ -466,6 +527,8 @@ internal sealed class IisMigrator
                         continue;
                     }
 
+                    // 还原 SNI / CentralCertStore 标记，否则多个 HTTPS 站点共用 443 时无法区分
+                    binding.SslFlags = (SslFlags)bm.SslFlags;
                     binding.CertificateHash = cert.GetCertHash();
                     binding.CertificateStoreName = "My";
                     changed = true;
@@ -482,16 +545,19 @@ internal sealed class IisMigrator
 
         Report("正在重启 IIS（iisreset）……", MigrationLogLevel.Info, 95);
         await RunToolAsync(IisResetPath, "/noforce", ct);
+        if (_skippedFileCount > 0)
+            Report($"本次恢复共跳过 {_skippedFileCount} 个无法访问的文件，详见上方警告。", MigrationLogLevel.Warning);
         Report("恢复全部完成，请逐一访问站点验证。", MigrationLogLevel.Success, 100);
     }
 
     /// <summary>
     /// 追加模式：只补登清单中本机尚不存在的站点，已有站点原样保留。
+    /// 返回本次新建的站点名集合，供后续文件还原与证书重绑判断是否跳过已有站点。
     /// </summary>
-    private void AppendSitesFromManifest(Manifest manifest, IReadOnlyList<PathMapping> mappings)
+    private HashSet<string> AppendSitesFromManifest(Manifest manifest, IReadOnlyList<PathMapping> mappings)
     {
+        var created = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using var sm = new ServerManager();
-        var added = 0;
 
         for (var i = 0; i < manifest.Sites.Count; i++)
         {
@@ -512,8 +578,16 @@ internal sealed class IisMigrator
             var poolName = string.IsNullOrWhiteSpace(siteM.AppPoolName) ? "DefaultAppPool" : siteM.AppPoolName;
             if (sm.ApplicationPools[poolName] is null)
             {
-                sm.ApplicationPools.Add(poolName);
-                Report($"已创建应用程序池：{poolName}（.NET 版本与管道模式请按原服务器核对）", MigrationLogLevel.Info);
+                var pool = sm.ApplicationPools.Add(poolName);
+                if (!string.IsNullOrEmpty(siteM.ManagedRuntimeVersion))
+                    pool.ManagedRuntimeVersion = siteM.ManagedRuntimeVersion;
+                if (Enum.TryParse<ManagedPipelineMode>(siteM.ManagedPipelineMode, true, out var pipelineMode))
+                    pool.ManagedPipelineMode = pipelineMode;
+                else if (!string.IsNullOrEmpty(siteM.ManagedPipelineMode))
+                    Report($"应用程序池 {poolName} 的管道模式“{siteM.ManagedPipelineMode}”无法识别，使用默认 Integrated。",
+                        MigrationLogLevel.Warning);
+                Report($"已创建应用程序池：{poolName}（.NET 版本：{pool.ManagedRuntimeVersion}，管道模式：{pool.ManagedPipelineMode}）",
+                    MigrationLogLevel.Info);
             }
 
             var firstBinding = siteM.Bindings.FirstOrDefault();
@@ -527,25 +601,98 @@ internal sealed class IisMigrator
             if (rootApp is not null)
                 rootApp.ApplicationPoolName = poolName;
 
-            // 按清单重建全部绑定（Add 默认只带第一条绑定）
+            // 按清单重建全部绑定（Add 默认只带第一条绑定），并还原 SNI / CentralCertStore 标记
             site.Bindings.Clear();
             foreach (var bm in siteM.Bindings)
             {
                 var binding = site.Bindings.CreateElement();
                 binding.Protocol = bm.Protocol;
                 binding.BindingInformation = bm.BindingInformation;
+                binding.SslFlags = (SslFlags)bm.SslFlags;
                 site.Bindings.Add(binding);
             }
 
-            added++;
+            created.Add(siteM.Name);
             Report($"已追加站点：{siteM.Name}（{physicalPath}）", MigrationLogLevel.Success);
             Report($"站点追加进度：{i + 1}/{manifest.Sites.Count}", MigrationLogLevel.Info,
                 15 + (int)((i + 1) * 15.0 / Math.Max(1, manifest.Sites.Count)));
         }
 
-        if (added > 0)
+        if (created.Count > 0)
             sm.CommitChanges();
-        Report($"追加完成：新增 {added} 个站点，本机原有站点未改动。", MigrationLogLevel.Success, 30);
+        Report($"追加完成：新增 {created.Count} 个站点，本机原有站点未改动。", MigrationLogLevel.Success, 30);
+        return created;
+    }
+
+    /// <summary>
+    /// 覆盖配置前先验证每个 PFX 都能用给定密码打开，避免改完 IIS 才发现密码错误。
+    /// </summary>
+    private static async Task ValidatePfxPasswordsAsync(IReadOnlyList<string> pfxFiles, string password, CancellationToken ct)
+    {
+        foreach (var pfx in pfxFiles)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var bytes = await File.ReadAllBytesAsync(pfx, ct);
+                var col = X509CertificateLoader.LoadPkcs12Collection(
+                    bytes, password, X509KeyStorageFlags.EphemeralKeySet);
+                foreach (var cert in col) cert.Dispose();
+            }
+            catch (Exception ex) when (ex is CryptographicException or IOException)
+            {
+                throw new InvalidOperationException(
+                    $"PFX 证书无法打开（密码错误或文件损坏）：{Path.GetFileName(pfx)}，已中止恢复，尚未修改 IIS 配置。", ex);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 清理系统盘 inetsrv\backup 下的临时备份目录（内容已复制到备份目录），失败不影响主流程。
+    /// </summary>
+    private void TryRemoveSystemBackup(string backupName)
+    {
+        var dir = Path.Combine(InetsrvPath, "backup", backupName);
+        try
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Report($"清理系统临时备份目录失败（可忽略）：{dir}：{ex.Message}", MigrationLogLevel.Warning);
+        }
+    }
+
+    /// <summary>
+    /// 把系统环境变量与当前用户环境变量导出到备份目录的 env.txt（仅备份，不自动写回）。
+    /// </summary>
+    private async Task WriteEnvironmentVariablesAsync(string outDir, CancellationToken ct)
+    {
+        var machine = ReadEnvironmentVariables(EnvironmentVariableTarget.Machine);
+        var user = ReadEnvironmentVariables(EnvironmentVariableTarget.User);
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"# 环境变量备份  生成时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}  计算机：{Environment.MachineName}");
+        sb.AppendLine($"# 系统环境变量 {machine.Count} 项，用户环境变量 {user.Count} 项；本文件仅作记录，程序不会自动写回。");
+        sb.AppendLine();
+        sb.AppendLine("[系统环境变量]");
+        foreach (var kv in machine) sb.AppendLine($"{kv.Key}={kv.Value}");
+        sb.AppendLine();
+        sb.AppendLine("[用户环境变量]");
+        foreach (var kv in user) sb.AppendLine($"{kv.Key}={kv.Value}");
+
+        var path = Path.Combine(outDir, "env.txt");
+        await File.WriteAllTextAsync(path, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), ct);
+        Report($"环境变量已导出：{path}（系统 {machine.Count} 项，用户 {user.Count} 项）", MigrationLogLevel.Success);
+    }
+
+    private static SortedDictionary<string, string> ReadEnvironmentVariables(EnvironmentVariableTarget target)
+    {
+        var result = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables(target))
+            result[entry.Key?.ToString() ?? ""] = entry.Value?.ToString() ?? "";
+        return result;
     }
 
     private void ApplyPhysicalPathMappings(Manifest manifest, IReadOnlyList<PathMapping> mappings)
@@ -648,8 +795,30 @@ internal sealed class IisMigrator
             return;
         }
 
-        Directory.CreateDirectory(dst);
-        foreach (var file in Directory.EnumerateFiles(src))
+        try
+        {
+            Directory.CreateDirectory(dst);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _skippedFileCount++;
+            Report($"无法创建目标目录，跳过该目录：{dst}：{ex.Message}", MigrationLogLevel.Warning);
+            return;
+        }
+
+        string[] files;
+        try
+        {
+            files = Directory.GetFiles(src);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _skippedFileCount++;
+            Report($"无法枚举源目录中的文件，跳过该目录：{src}：{ex.Message}", MigrationLogLevel.Warning);
+            files = [];
+        }
+
+        foreach (var file in files)
         {
             ct.ThrowIfCancellationRequested();
             if (ExcludedFileExtensions.Contains(Path.GetExtension(file)))
@@ -658,10 +827,31 @@ internal sealed class IisMigrator
                     MigrationLogLevel.Warning);
                 continue;
             }
-            File.Copy(file, Path.Combine(dst, Path.GetFileName(file)), true);
+            try
+            {
+                File.Copy(file, Path.Combine(dst, Path.GetFileName(file)), true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 单个文件被占用或无权访问时不终止整个备份，记录警告后继续
+                _skippedFileCount++;
+                Report($"跳过无法访问的文件 {file}：{ex.Message}", MigrationLogLevel.Warning);
+            }
         }
 
-        foreach (var dir in Directory.EnumerateDirectories(src))
+        string[] dirs;
+        try
+        {
+            dirs = Directory.GetDirectories(src);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _skippedFileCount++;
+            Report($"无法枚举源目录中的子目录，跳过：{src}：{ex.Message}", MigrationLogLevel.Warning);
+            dirs = [];
+        }
+
+        foreach (var dir in dirs)
         {
             ct.ThrowIfCancellationRequested();
             await CopyDirectoryAsync(dir, Path.Combine(dst, Path.GetFileName(dir)), ct);

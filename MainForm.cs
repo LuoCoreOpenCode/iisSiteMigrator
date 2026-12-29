@@ -207,7 +207,18 @@ public partial class MainForm : Form
             return;
         }
 
-        var targetDir = Path.GetFullPath(backupDirTextBox.Text.Trim());
+        string targetDir;
+        try
+        {
+            targetDir = Path.GetFullPath(backupDirTextBox.Text.Trim());
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            MessageBox.Show("备份目录路径无效：" + ex.Message, "输入校验", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            backupDirTextBox.Focus();
+            return;
+        }
+
         try
         {
             IisMigrator.ValidateBackupDirectoryForClean(targetDir);
@@ -272,6 +283,33 @@ public partial class MainForm : Form
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(restoreDirTextBox.Text))
+        {
+            MessageBox.Show("请先选择备份目录。", "输入校验", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            restoreDirTextBox.Focus();
+            return;
+        }
+
+        string restoreDir;
+        try
+        {
+            restoreDir = Path.GetFullPath(restoreDirTextBox.Text.Trim());
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            MessageBox.Show("备份目录路径无效：" + ex.Message, "输入校验", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            restoreDirTextBox.Focus();
+            return;
+        }
+
+        if (!File.Exists(Path.Combine(restoreDir, "manifest.json")))
+        {
+            MessageBox.Show("所选目录中找不到 manifest.json，请确认选择的是正确的备份目录。",
+                "输入校验", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            restoreDirTextBox.Focus();
+            return;
+        }
+
         var confirmText = restoreConfigCheckBox.Checked
             ? "已勾选「全面还原 IIS 配置」：将用备份配置覆盖本机现有全部 IIS 站点，然后恢复证书与站点文件并重启 IIS。确认继续吗？"
             : "将按备份清单追加站点（本机已有站点保持不变），并恢复证书与站点文件、重启 IIS。确认继续吗？";
@@ -282,7 +320,7 @@ public partial class MainForm : Form
 
         var options = new RestoreOptions
         {
-            BackupDirectory = restoreDirTextBox.Text.Trim(),
+            BackupDirectory = restoreDir,
             CertificatePassword = restorePasswordTextBox.Text,
             RestoreConfig = restoreConfigCheckBox.Checked,
             ImportCertificates = restoreCertsCheckBox.Checked,
@@ -303,6 +341,7 @@ public partial class MainForm : Form
             MessageBox.Show("IIS 恢复已完成，请逐一访问站点验证绑定与证书。",
                 "恢复完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
             RefreshSites();
+            RefreshCleanupList();
         }
         catch (OperationCanceledException)
         {
@@ -473,7 +512,7 @@ public partial class MainForm : Form
             restoreFilesCheckBox.Checked = settings.RestoreSiteFiles;
             restoreRebindCheckBox.Checked = settings.RebindCertificates;
             _pathMappings.Clear();
-            _pathMappings.AddRange(settings.PathMappings);
+            _pathMappings.AddRange(settings.PathMappings ?? []);
             RenderMappings();
             if (settings.SelectedTabIndex >= 0 && settings.SelectedTabIndex < mainTabControl.TabCount)
                 mainTabControl.SelectedIndex = settings.SelectedTabIndex;

@@ -16,6 +16,10 @@ internal sealed class SiteManifest
     public string Name { get; set; } = "";
     public string PhysicalPath { get; set; } = "";
     public string AppPoolName { get; set; } = "";
+    /// <summary>应用程序池 .NET CLR 版本（例如 v4.0；空字符串表示“无托管代码”）。</summary>
+    public string ManagedRuntimeVersion { get; set; } = "";
+    /// <summary>应用程序池托管管道模式（Integrated / Classic）。</summary>
+    public string ManagedPipelineMode { get; set; } = "";
     public List<BindingManifest> Bindings { get; set; } = [];
 }
 
@@ -24,6 +28,8 @@ internal sealed class BindingManifest
     public string Protocol { get; set; } = "";
     public string BindingInformation { get; set; } = "";
     public string? CertificateThumbprint { get; set; }
+    /// <summary>IIS 绑定 SSL 标志（None=0、Sni=1、CentralCertStore=2）；旧版清单缺省为 None。</summary>
+    public int SslFlags { get; set; }
 }
 
 /// <summary>
