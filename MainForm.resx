@@ -156,6 +156,12 @@
 - 需要管理员权限，且目标机 IIS 版本应与源机一致。
 - 数据库（.mdf/.ldf/.ndf）请用 SQL Server BACKUP DATABASE 单独备份还原。
 - env.txt 可能包含敏感信息，请与备份一起妥善保管。
-- NTFS ACL 权限需另行处理；应用池自定义账号的密码不随备份保存，恢复后需在 IIS 管理器中重新输入，否则应用池无法启动（站点会 503）。</value>
+- NTFS ACL 权限需另行处理；应用池自定义账号的密码不随备份保存，恢复后需在 IIS 管理器中重新输入，否则应用池无法启动（站点会 503）。
+
+【授权声明】
+本软件受《授权协议》保护，著作权归作者 LuoCoreOpenCode 所有。
+未经作者授权，不得运行、复制、修改、分发本软件或将其用于商业、生产环境。
+获取授权、关注微信公众号、领取支付宝红包与打赏支持，请查看项目 README：
+https://github.com/LuoCoreOpenCode/iisSiteMigrator</value>
   </data>
 </root>

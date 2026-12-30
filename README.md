@@ -1,8 +1,17 @@
 # IIS 站点一键备份与恢复工具（IisSiteMigrator）
 
-> 当前版本：**v0.01**（exe 属性 `ProductVersion = 0.01`、`FileVersion = 0.0.1.0`）
+> 当前版本：**v0.0.2**（exe 属性 `ProductVersion = 0.0.2`、`FileVersion = 0.0.2.0`）
 >
-> **下载**：前往 [Releases](https://github.com/LuoCoreOpenCode/iisSiteMigrator/releases/latest) 下载 `IisSiteMigrator.exe`（单文件版，约 49 MB，已内置 .NET 运行时，无需安装 .NET）或 `IisSiteMigrator-v0.01-win-x64.zip` 压缩包。
+> **下载**：前往 [Releases](https://github.com/LuoCoreOpenCode/iisSiteMigrator/releases/latest) 下载 `IisSiteMigrator.exe`（单文件版，约 49 MB，已内置 .NET 运行时，无需安装 .NET）或 `IisSiteMigrator-v0.0.2-win-x64.zip` 压缩包。
+
+> **⚠️ 使用前请先获取授权**
+>
+> 本软件受《[授权协议](LICENSE)》保护，著作权归作者 **LuoCoreOpenCode** 所有。
+> **未经作者明确授权，任何个人或组织不得使用本软件**（包括运行、安装、复制、修改、分发，以及任何商业或生产用途）。
+>
+> - **获取授权**：通过 [GitHub 仓库](https://github.com/LuoCoreOpenCode/iisSiteMigrator) 联系作者，或关注下方 [微信公众号](#十联系作者与支持) 后留言；
+> - 程序每次启动都会弹出《授权协议》确认框，**点击「是」同意后方可进入**，点击「否」直接退出；
+> - 觉得好用？欢迎关注公众号、领个支付宝红包或请作者喝杯咖啡，支持项目持续更新 👉 [联系作者与支持](#十联系作者与支持)
 
 一个 Windows 窗体（WinForms）桌面程序，用于在**重装 Windows 系统前后**，把 IIS 上多个站点的配置、域名绑定、端口、SSL 证书和网站文件一次性打包备份，并在新系统装好 IIS 后按步骤一键还原，免去逐站点手工配置的麻烦。
 
@@ -35,6 +44,7 @@
 
 ## 二、功能特性
 
+- **授权协议保护**：启动时弹出《授权协议》确认框，同意后方可进入程序；未经作者授权不得使用，详见 [LICENSE](LICENSE)
 - **管理员权限检测与一键提权**：非管理员时禁用执行按钮，避免操作被系统拒绝；点击“提权重启”可通过 UAC 重新以管理员身份启动
 - **站点清单预览**：刷新并展示当前所有站点的名称、物理路径、应用程序池、绑定信息与 HTTPS 证书指纹
 - **备份内容可选**：IIS 配置 / SSL 证书 / 站点物理文件可分别勾选；不需要证书时取消勾选「SSL 证书」即可，无需填写密码
@@ -61,7 +71,7 @@
 3. **运行时**：
    - 方式 A（源码运行/调试）：安装 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)（Microsoft.WindowsDesktop.App 10.0）
    - 方式 B（免安装运行时）：按「第六节」发布为单文件自包含程序，拷贝到服务器直接运行
-4. **版本匹配**：建议新旧服务器 IIS / Windows Server 大版本一致；跨大版本还原配置可能失败
+4. **版本匹配**：建议新旧服务器 IIS / Windows Server 大版本一致；跨大版本迁移站点配置可能失败
 5. **依赖模块**：URL Rewrite、ASP.NET、WebSocket 等第三方/可选 IIS 模块需在新服务器提前安装
 
 ---
@@ -242,18 +252,18 @@ dotnet build IisSiteMigrator.sln -c Release
 
 ### 发布为免安装运行时的单文件程序（推荐用于分发 / 服务器）
 
-如果目标服务器没有安装 .NET 10 桌面运行时，可发布自包含单文件版本（v0.01 即按此方式打包）：
+如果目标服务器没有安装 .NET 10 桌面运行时，可发布自包含单文件版本（v0.0.2 即按此方式打包）：
 
 ```bash
 dotnet publish IisSiteMigrator/IisSiteMigrator.csproj -c Release -r win-x64 --self-contained true ^
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true ^
   -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false ^
-  -o IisSiteMigrator/dist/v0.01-win-x64
+  -o IisSiteMigrator/dist/v0.0.2-win-x64
 ```
 
-生成单个 `IisSiteMigrator.exe`（v0.01 约 49 MB，已内置 .NET 运行时与压缩），无需安装 .NET，直接拷给对方双击运行即可（程序需要管理员权限才能执行 IIS 操作，非管理员启动时界面会提示并支持「提权重启」）。
+生成单个 `IisSiteMigrator.exe`（v0.0.2 约 49 MB，已内置 .NET 运行时与压缩），无需安装 .NET，直接拷给对方双击运行即可（程序需要管理员权限才能执行 IIS 操作，非管理员启动时界面会提示并支持「提权重启」）。
 
-> `dist/` 目录已加入 `.gitignore`，不随仓库提交；`v0.01` 的 `ProductVersion` 为 `0.01`、`FileVersion` 为 `0.0.1.0`，版本号定义在 `IisSiteMigrator.csproj` 的 `<Version>` / `<FileVersion>` / `<InformationalVersion>`。
+> `dist/` 目录已加入 `.gitignore`，不随仓库提交；`v0.0.2` 的 `ProductVersion` 为 `0.0.2`、`FileVersion` 为 `0.0.2.0`，版本号定义在 `IisSiteMigrator.csproj` 的 `<Version>` / `<FileVersion>` / `<InformationalVersion>`。
 
 ---
 
@@ -263,15 +273,19 @@ dotnet publish IisSiteMigrator/IisSiteMigrator.csproj -c Release -r win-x64 --se
 IisSiteMigrator/
 ├── IisSiteMigrator.sln          # Visual Studio 解决方案（VS 2022 可直接打开）
 ├── IisSiteMigrator.csproj       # 项目文件（net10.0-windows，WinForms）
-├── Program.cs                   # 程序入口
+├── LICENSE                      # 授权协议（使用前需联系作者获取授权）
+├── Program.cs                   # 程序入口（含启动时的授权协议确认框）
 ├── MainForm.cs                  # 窗体交互逻辑（异步执行、日志、取消、设置持久化）
 ├── MainForm.Designer.cs         # 设计器生成代码（全部控件在 Designer 中声明）
 ├── MainForm.resx                # 窗体资源（“使用说明”页文本）
-├── IisMigrator.cs               # 核心逻辑：appcmd、证书导出导入、文件复制、HTTPS 重绑、路径映射、
-│                                #           站点/应用池清理、环境变量读取与恢复
+├── IisMigrator.cs               # 核心逻辑：证书导出导入、文件复制、逐站点添加、HTTPS 重绑、
+│                                #           路径映射、站点/应用池清理、环境变量读取与恢复
 ├── Models.cs                    # 清单、选项、路径映射、环境变量条目与界面状态模型
 └── docs/
-    └── ui-preview.png           # 界面预览截图
+    ├── ui-preview.png               # 界面预览截图
+    ├── wechat-official-account.jpg  # 微信公众号二维码
+    ├── alipay-red-packet.jpg        # 支付宝扫码领红包
+    └── alipay-donate.jpg            # 支付宝打赏
 ```
 
 ### 主要依赖
@@ -314,10 +328,48 @@ IisSiteMigrator/
 
 ---
 
-## 十、已知边界
+## 十、联系作者与支持
+
+> 本工具由 **LuoCoreOpenCode** 独立开发并持续维护。如果它帮你在重装系统时省下了几个小时的折腾，欢迎关注公众号、领个红包或请作者喝杯咖啡 —— 你的每一份支持，都是它继续迭代的动力 ❤️
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/wechat-official-account.jpg" width="230" alt="微信公众号二维码" /><br/>
+      <b>📣 关注微信公众号</b><br/>
+      扫码关注，第一时间获取版本更新、使用技巧与问题答疑。<br/>
+      <sub>也是联系作者获取授权的最快方式</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/alipay-red-packet.jpg" width="230" alt="支付宝扫码领红包" /><br/>
+      <b>🧧 支付宝扫码领红包</b><br/>
+      打开支付宝「扫一扫」，每天都能领一个红包，<br/>
+      日常消费直接抵扣，你省钱我开心。
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/alipay-donate.jpg" width="230" alt="支付宝打赏作者" /><br/>
+      <b>☕ 请作者喝杯咖啡</b><br/>
+      用支付宝扫一扫随心打赏，金额不限，心意最重要。<br/>
+      <sub>感谢你的认可与支持</sub>
+    </td>
+  </tr>
+</table>
+
+### 获取授权
+
+1. 阅读 [LICENSE](LICENSE) 了解《授权协议》全文；
+2. 通过 [GitHub 仓库](https://github.com/LuoCoreOpenCode/iisSiteMigrator) 联系作者，或关注上方微信公众号后留言「IIS 工具授权」；
+3. 说明使用场景（个人学习 / 公司内部 / 商业项目）、机器数量，作者会告知授权方式与范围；
+4. 获得授权后即可按本文教程正常使用，并优先获得版本更新与问题答疑。
+
+> 未经作者明确授权，任何个人或组织不得运行、复制、修改、分发本软件，或将其用于商业、生产环境。程序每次启动都会弹出《授权协议》确认框，点击「是」同意后方可进入。
+
+---
+
+## 十一、已知边界
 
 - 需要管理员权限，且目标机需先安装 IIS 及对应依赖模块
-- 跨机器 `appcmd` 配置还原可能受配置加密密钥限制
+- 恢复采用逐站点添加，不覆盖本机已有站点；`configBackup` 仅作存档参考，不再整份写回 IIS
 - NTFS ACL 权限、数据库不在本工具范围内；站点目录中的 `.mdf`/`.ldf`/`.ndf` 会被自动跳过，需用 SQL Server `BACKUP DATABASE` 单独备份
 - 应用池配置（.NET 版本、管道模式、32 位、启动模式、加载用户配置文件、队列长度、标识类型、自动启动）会随清单备份并在添加站点时还原；但**自定义账号密码不保存**，恢复后需在 IIS 管理器中重新输入，否则应用池无法启动（站点 503）
 - 清单按站点根应用记录物理路径、应用池与绑定；站点下的子应用 / 虚拟目录在逐站点添加时不会重建，需要时请手工配置

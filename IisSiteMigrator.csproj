@@ -7,18 +7,18 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
 
-    <!-- 0.01 版本标记与程序集信息 -->
-    <Version>0.01</Version>
-    <AssemblyVersion>0.0.1.0</AssemblyVersion>
-    <FileVersion>0.0.1.0</FileVersion>
-    <InformationalVersion>0.01</InformationalVersion>
+    <!-- 0.0.2 版本标记与程序集信息 -->
+    <Version>0.0.2</Version>
+    <AssemblyVersion>0.0.2.0</AssemblyVersion>
+    <FileVersion>0.0.2.0</FileVersion>
+    <InformationalVersion>0.0.2</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>IIS 站点一键备份与恢复工具</Product>
     <AssemblyTitle>IIS 站点一键备份与恢复工具</AssemblyTitle>
     <Description>IIS 多站点配置、证书、站点文件与环境变量的一键备份与恢复</Description>
     <Company>LuoCoreOpenCode</Company>
     <Authors>LuoCoreOpenCode</Authors>
-    <Copyright>Copyright © 2026</Copyright>
+    <Copyright>Copyright © 2026 LuoCoreOpenCode. 未经作者授权不得使用</Copyright>
 
     <!-- 发布为免安装 .NET 运行时的单文件 exe（发布时指定 win-x64 与 self-contained） -->
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
