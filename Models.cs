@@ -90,7 +90,6 @@ internal sealed class RestoreOptions
 {
     public string BackupDirectory { get; set; } = "";
     public string CertificatePassword { get; set; } = "";
-    public bool RestoreConfig { get; set; } = false;
     public bool ImportCertificates { get; set; } = true;
     public bool RestoreSiteFiles { get; set; } = true;
     public bool RebindCertificates { get; set; } = true;
@@ -115,15 +114,14 @@ internal sealed record MigrationEvent(
 /// </summary>
 internal sealed class UiSettings
 {
-    // 版本 2 起「全面还原 IIS 配置」默认关闭，避免旧配置把追加模式重新打开
-    public int SettingsVersion { get; set; } = 2;
+    // 版本 3 起恢复固定为逐站点添加，不再有整份覆盖配置的开关
+    public int SettingsVersion { get; set; } = 3;
     public string BackupDirectory { get; set; } = "";
     public string RestoreDirectory { get; set; } = "";
     public string EnvDirectory { get; set; } = "";
     public bool BackupConfig { get; set; } = true;
     public bool BackupCertificates { get; set; } = true;
     public bool BackupSiteFiles { get; set; } = true;
-    public bool RestoreConfig { get; set; } = false;
     public bool ImportCertificates { get; set; } = true;
     public bool RestoreSiteFiles { get; set; } = true;
     public bool RebindCertificates { get; set; } = true;

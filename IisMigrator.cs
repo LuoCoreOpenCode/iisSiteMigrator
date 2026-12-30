@@ -205,7 +205,8 @@ internal sealed class IisMigrator
             await CopyDirectoryAsync(src, dst, ct);
             // 系统盘 inetsrv\backup 下的临时副本已无用，删掉避免越积越多
             TryRemoveSystemBackup(backupName);
-            Report("IIS 配置备份完成（applicationHost.config / administration.config 等）。", MigrationLogLevel.Success, 25);
+            Report("IIS 配置备份完成（applicationHost.config 等，仅作存档参考，恢复时改为按清单逐站点添加，不会覆盖配置）。",
+                MigrationLogLevel.Success, 25);
         }
 
         var certDir = Path.Combine(outDir, "certs");
@@ -347,7 +348,8 @@ internal sealed class IisMigrator
     }
 
     /// <summary>
-    /// 按清单还原 IIS 配置、证书、站点文件，并重新绑定 HTTPS 证书。
+    /// 按清单逐站点添加站点（应用池、端口/域名绑定、HTTPS 证书），并导入证书、还原站点文件；
+    /// 不覆盖本机已有 IIS 站点。
     /// </summary>
     public async Task RestoreAsync(RestoreOptions options, CancellationToken ct)
     {
@@ -374,7 +376,7 @@ internal sealed class IisMigrator
 
         _skippedFileCount = 0;
 
-        // 0. 先验证证书密码，避免覆盖 IIS 配置后才发现密码错误
+        // 0. 先验证证书密码，避免证书/站点做到一半才发现密码错误
         var pfxFiles = Array.Empty<string>();
         if (options.ImportCertificates)
         {
@@ -386,24 +388,8 @@ internal sealed class IisMigrator
             }
         }
 
-        // 1a. 手动勾选「全面还原 IIS 配置」时，整份覆盖 applicationHost.config（会替换现有站点）
-        if (options.RestoreConfig)
-        {
-            var configSrc = Path.Combine(inDir, "configBackup");
-            if (!Directory.Exists(configSrc))
-                throw new InvalidOperationException("备份目录缺少 configBackup 文件夹，无法还原 IIS 配置。");
-
-            var backupDst = Path.Combine(InetsrvPath, "backup", manifest.BackupName);
-            await CopyDirectoryAsync(configSrc, backupDst, ct);
-            Report($"正在执行 appcmd restore backup \"{manifest.BackupName}\"（将覆盖本机现有 IIS 配置）", MigrationLogLevel.Info, 15);
-            await RunAppCmdAsync($"restore backup \"{manifest.BackupName}\"", ct);
-            TryRemoveSystemBackup(manifest.BackupName);
-            Report("IIS 配置全面还原完成。", MigrationLogLevel.Success, 30);
-        }
-        else
-        {
-            Report("当前为追加模式：保留本机现有站点，仅按清单补登缺失站点。", MigrationLogLevel.Info, 10);
-        }
+        Report("将按清单逐站点添加缺失站点（站点名、端口、域名、应用池、HTTPS 证书），不覆盖本机已有站点。",
+            MigrationLogLevel.Info, 10);
 
         // 2. 导入含私钥的 PFX 证书到 本地计算机\个人
         if (options.ImportCertificates)
@@ -450,28 +436,18 @@ internal sealed class IisMigrator
             }
         }
 
-        // 3. 全面还原模式应用路径映射；追加模式则按清单补登缺失站点
-        HashSet<string>? createdSites = null;
-        if (options.RestoreConfig)
-        {
-            if (options.PathMappings.Count > 0)
-                ApplyPhysicalPathMappings(manifest, options.PathMappings);
-        }
-        else
-        {
-            createdSites = AppendSitesFromManifest(manifest, options.PathMappings);
-        }
+        // 3. 按清单逐站点添加缺失站点（应用池、站点、端口/域名绑定与 HTTPS 证书），不覆盖本机已有站点
+        var createdSites = AppendSitesFromManifest(manifest, options.PathMappings);
 
-        // 4. 还原站点物理文件
+        // 4. 还原新建站点的物理文件（已有同名站点的文件保持原样）
         if (options.RestoreSiteFiles)
         {
             for (var i = 0; i < manifest.Sites.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
                 var siteM = manifest.Sites[i];
-                if (createdSites is not null && !createdSites.Contains(siteM.Name))
+                if (!createdSites.Contains(siteM.Name))
                 {
-                    // 追加模式下本机已有同名站点：保留其现有文件，不用备份里的旧文件覆盖
                     Report($"站点已存在，跳过文件还原以保留原有文件：{siteM.Name}", MigrationLogLevel.Warning);
                     continue;
                 }
@@ -498,7 +474,7 @@ internal sealed class IisMigrator
             }
         }
 
-        // 5. 重新绑定 HTTPS 证书（appcmd 还原后证书引用通常不会自动关联）
+        // 5. 校验并补绑新建站点的 HTTPS 证书（创建站点时已尽量绑定，这里兜底校正）
         if (options.RebindCertificates)
         {
             using var sm = new ServerManager();
@@ -509,9 +485,9 @@ internal sealed class IisMigrator
             foreach (var siteM in manifest.Sites)
             {
                 ct.ThrowIfCancellationRequested();
-                if (createdSites is not null && !createdSites.Contains(siteM.Name))
+                if (!createdSites.Contains(siteM.Name))
                 {
-                    // 追加模式下保留已有站点的原配置（含其证书绑定），不做改动
+                    // 本机已有站点的原配置（含其证书绑定）保持不变
                     Report($"站点已存在，保留原配置，跳过证书重绑：{siteM.Name}", MigrationLogLevel.Warning);
                     continue;
                 }
@@ -573,13 +549,24 @@ internal sealed class IisMigrator
     }
 
     /// <summary>
-    /// 追加模式：只补登清单中本机尚不存在的站点，已有站点原样保留。
+    /// 按清单逐站点添加本机尚不存在的站点（模拟在 IIS 管理器中新增网站：站点名、物理路径、
+    /// 应用程序池、端口/域名绑定与 HTTPS 证书），已有站点原样保留。
     /// 返回本次新建的站点名集合，供后续文件还原与证书重绑判断是否跳过已有站点。
     /// </summary>
     private HashSet<string> AppendSitesFromManifest(Manifest manifest, IReadOnlyList<PathMapping> mappings)
     {
         var created = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using var sm = new ServerManager();
+        using var certStore = new X509Store(StoreName.My, StoreLocation.LocalMachine);
+        certStore.Open(OpenFlags.ReadOnly);
+
+        // 记录本机现有站点已占用的“协议 + 绑定信息”，避免新增站点与已有站点或彼此之间绑定冲突
+        var bindingOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var existingSite in sm.Sites)
+        {
+            foreach (var b in existingSite.Bindings)
+                bindingOwners.TryAdd($"{b.Protocol}|{b.BindingInformation}", existingSite.Name);
+        }
 
         for (var i = 0; i < manifest.Sites.Count; i++)
         {
@@ -594,6 +581,19 @@ internal sealed class IisMigrator
             if (string.IsNullOrWhiteSpace(physicalPath))
             {
                 Report($"站点 {siteM.Name} 的清单中没有物理路径，跳过追加。", MigrationLogLevel.Warning);
+                continue;
+            }
+
+            var conflicts = new List<string>();
+            foreach (var bm in siteM.Bindings)
+            {
+                if (bindingOwners.TryGetValue($"{bm.Protocol}|{bm.BindingInformation}", out var owner))
+                    conflicts.Add($"{bm.Protocol}://{bm.BindingInformation} 已被站点「{owner}」占用");
+            }
+            if (conflicts.Count > 0)
+            {
+                Report($"站点 {siteM.Name} 的绑定与本机现有站点冲突，已跳过该站点（可在「恢复」页底部清理占用站点后重试）：{string.Join("；", conflicts)}",
+                    MigrationLogLevel.Warning);
                 continue;
             }
 
@@ -657,7 +657,7 @@ internal sealed class IisMigrator
             if (rootApp is not null)
                 rootApp.ApplicationPoolName = poolName;
 
-            // 按清单重建全部绑定（Add 默认只带第一条绑定），并还原 SNI / CentralCertStore 标记
+            // 按清单重建全部绑定（Add 默认只带第一条绑定），还原 SNI 标记并直接绑定 HTTPS 证书
             site.Bindings.Clear();
             foreach (var bm in siteM.Bindings)
             {
@@ -665,18 +665,40 @@ internal sealed class IisMigrator
                 binding.Protocol = bm.Protocol;
                 binding.BindingInformation = bm.BindingInformation;
                 binding.SslFlags = (SslFlags)bm.SslFlags;
+
+                if (bm.Protocol.Equals("https", StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrEmpty(bm.CertificateThumbprint))
+                {
+                    var cert = certStore.Certificates
+                        .Find(X509FindType.FindByThumbprint, bm.CertificateThumbprint, false)
+                        .OfType<X509Certificate2>()
+                        .FirstOrDefault();
+                    if (cert is not null && cert.HasPrivateKey)
+                    {
+                        binding.CertificateHash = cert.GetCertHash();
+                        binding.CertificateStoreName = "My";
+                    }
+                    else
+                    {
+                        Report($"站点 {siteM.Name} 的 HTTPS 绑定 {bm.BindingInformation} 未找到含私钥证书 {bm.CertificateThumbprint}，请确认证书已导入；后续证书重绑会再尝试一次。",
+                            MigrationLogLevel.Warning);
+                    }
+                }
+
                 site.Bindings.Add(binding);
+                bindingOwners[$"{bm.Protocol}|{bm.BindingInformation}"] = siteM.Name;
             }
 
             created.Add(siteM.Name);
-            Report($"已追加站点：{siteM.Name}（{physicalPath}）", MigrationLogLevel.Success);
-            Report($"站点追加进度：{i + 1}/{manifest.Sites.Count}", MigrationLogLevel.Info,
+            Report($"已添加站点：{siteM.Name}（路径：{physicalPath}，绑定：{(siteM.Bindings.Count == 0 ? "无" : string.Join("; ", siteM.Bindings.Select(b => $"{b.Protocol}://{b.BindingInformation}")))}）",
+                MigrationLogLevel.Success);
+            Report($"站点进度：{i + 1}/{manifest.Sites.Count}", MigrationLogLevel.Info,
                 15 + (int)((i + 1) * 15.0 / Math.Max(1, manifest.Sites.Count)));
         }
 
         if (created.Count > 0)
             sm.CommitChanges();
-        Report($"追加完成：新增 {created.Count} 个站点，本机原有站点未改动。", MigrationLogLevel.Success, 30);
+        Report($"逐站点添加完成：新增 {created.Count} 个站点，本机原有站点未改动。", MigrationLogLevel.Success, 30);
         return created;
     }
 
@@ -920,32 +942,6 @@ internal sealed class IisMigrator
         }
     }
 
-    private void ApplyPhysicalPathMappings(Manifest manifest, IReadOnlyList<PathMapping> mappings)
-    {
-        using var sm = new ServerManager();
-        var changed = false;
-        foreach (var siteM in manifest.Sites)
-        {
-            var mapped = ApplyPathMapping(siteM.PhysicalPath, mappings);
-            if (string.Equals(mapped, siteM.PhysicalPath, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            var site = sm.Sites[siteM.Name];
-            var vd = site?.Applications["/"]?.VirtualDirectories["/"];
-            if (vd is null)
-            {
-                Report($"站点 {siteM.Name} 不存在，无法应用路径映射。", MigrationLogLevel.Warning);
-                continue;
-            }
-
-            Report($"物理路径映射：{siteM.Name}  {vd.PhysicalPath} → {mapped}", MigrationLogLevel.Info);
-            vd.PhysicalPath = mapped;
-            changed = true;
-        }
-        if (changed)
-            sm.CommitChanges();
-    }
-
     internal static string ApplyPathMapping(string path, IReadOnlyList<PathMapping> mappings)
     {
         if (string.IsNullOrEmpty(path)) return path;
@@ -992,12 +988,6 @@ internal sealed class IisMigrator
         if (process.ExitCode != 0)
         {
             var detail = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
-            // 跨机器还原时，应用程序池自定义账号等加密节可能因 machine key 不同而失败
-            if (Path.GetFileName(fileName).Equals("appcmd.exe", StringComparison.OrdinalIgnoreCase) &&
-                arguments.StartsWith("restore", StringComparison.OrdinalIgnoreCase))
-            {
-                detail += "\n提示：跨机器还原可能因配置加密密钥不同导致失败，可取消勾选“还原 IIS 配置”，改用 Web Deploy 或手工导入站点配置。";
-            }
             throw new InvalidOperationException($"{Path.GetFileName(fileName)} {arguments} 执行失败：{detail.Trim()}");
         }
         return stdout;

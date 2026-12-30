@@ -405,11 +405,9 @@ public partial class MainForm : Form
             return;
         }
 
-        var confirmText = restoreConfigCheckBox.Checked
-            ? "已勾选「全面还原 IIS 配置」：将用备份配置覆盖本机现有全部 IIS 站点，然后恢复证书与站点文件并重启 IIS。确认继续吗？"
-            : "将按备份清单追加站点（本机已有站点保持不变），并恢复证书与站点文件、重启 IIS。确认继续吗？";
         var confirm = MessageBox.Show(
-            confirmText,
+            "将按备份清单逐个添加缺失的站点（应用池、端口、域名、HTTPS 证书），本机已有站点保持不变；" +
+            "同时导入证书、还原站点文件并重启 IIS。确认继续吗？",
             "恢复确认", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
         if (confirm != DialogResult.Yes) return;
 
@@ -417,7 +415,6 @@ public partial class MainForm : Form
         {
             BackupDirectory = restoreDir,
             CertificatePassword = restorePasswordTextBox.Text,
-            RestoreConfig = restoreConfigCheckBox.Checked,
             ImportCertificates = restoreCertsCheckBox.Checked,
             RestoreSiteFiles = restoreFilesCheckBox.Checked,
             RebindCertificates = restoreRebindCheckBox.Checked,
@@ -603,7 +600,6 @@ public partial class MainForm : Form
             backupConfigCheckBox.Checked = settings.BackupConfig;
             backupCertsCheckBox.Checked = settings.BackupCertificates;
             backupFilesCheckBox.Checked = settings.BackupSiteFiles;
-            restoreConfigCheckBox.Checked = settings.SettingsVersion >= 2 && settings.RestoreConfig;
             restoreCertsCheckBox.Checked = settings.ImportCertificates;
             restoreFilesCheckBox.Checked = settings.RestoreSiteFiles;
             restoreRebindCheckBox.Checked = settings.RebindCertificates;
@@ -625,14 +621,13 @@ public partial class MainForm : Form
         {
             var settings = new UiSettings
             {
-                SettingsVersion = 2,
+                SettingsVersion = 3,
                 BackupDirectory = backupDirTextBox.Text.Trim(),
                 RestoreDirectory = restoreDirTextBox.Text.Trim(),
                 EnvDirectory = envDirTextBox.Text.Trim(),
                 BackupConfig = backupConfigCheckBox.Checked,
                 BackupCertificates = backupCertsCheckBox.Checked,
                 BackupSiteFiles = backupFilesCheckBox.Checked,
-                RestoreConfig = restoreConfigCheckBox.Checked,
                 ImportCertificates = restoreCertsCheckBox.Checked,
                 RestoreSiteFiles = restoreFilesCheckBox.Checked,
                 RebindCertificates = restoreRebindCheckBox.Checked,
